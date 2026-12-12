@@ -7,7 +7,8 @@ import LeaderboardChart from '../components/LeaderboardChart'
 // Exercise the actual Recharts axis and tooltip selectors: duplicated dates
 // must still resolve each session's own cumulative value.
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 400))
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800)
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
 })
 afterEach(() => {
   cleanup()
