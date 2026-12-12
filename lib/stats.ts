@@ -132,7 +132,7 @@ export function computePlayerHistory(detail: PlayerDetail): PlayerHistory {
     cumulative = chipsCandle.close
     cumulativeCny = cnyCandle.close
     if (effectiveNet > 0) wins++
-    if (pogPlayerIds(e.sessions.session_entries.map(entry => ({ player_id: entry.player_id, chips: netChips(entry.final_chips, entry.total_buyin) }))).includes(detail.id)) pogCount++
+    if (e.sessions.is_pog) pogCount++
 
     return {
       date: e.sessions.date,

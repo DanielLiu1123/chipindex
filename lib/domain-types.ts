@@ -46,7 +46,7 @@ export interface PlayerHistorySession {
   description: string | null
   exchange_rate: number
   ended_at: string | null
-  session_entries: ResultEntry[] // all players in the session, for POG computation
+  is_pog: boolean
 }
 
 export interface LiveSessionData {
@@ -144,7 +144,7 @@ export interface LeaderboardSessionRow {
   date: string
   ended_at: string | null
   exchange_rate: number
-  session_entries: ResultEntry[]
+  session_entries: Array<Pick<ResultEntry, 'player_id' | 'chips'>>
 }
 
 export interface ResultEntry {

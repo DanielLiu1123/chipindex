@@ -57,6 +57,13 @@ export interface BuyInCommand {
   amount: number
 }
 
+export type LiveSnapshot = Extract<import('./domain-types').SessionPageData, { status: 'OPEN' }>
+
+export interface BatchBuyInResponse {
+  count: number
+  snapshot?: LiveSnapshot | null
+}
+
 export interface BatchBuyInCommand {
   entries: Array<{ id: string; player_id: string }>
   amount: number

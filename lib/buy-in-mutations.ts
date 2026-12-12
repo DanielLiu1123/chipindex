@@ -12,7 +12,7 @@ import type { Tables } from './database.types'
 import type { BatchBuyInCommand } from './contracts'
 
 type Participant = Tables<'session_participant'>
-type ParticipantOperation = 'buy-in' | 'join' | 'legacy-buy-in'
+type ParticipantOperation = 'join' | 'legacy-buy-in'
 
 async function alreadyRecorded(
   sessionId: string,
@@ -85,8 +85,7 @@ async function prepareParticipants(
   timestamp: { created_at?: string } = {},
 ) {
   const participants = await readParticipants(sessionId, playerIds)
-  validateParticipants(playerIds, participants, mode !== 'buy-in')
-  if (mode === 'buy-in') return participants
+  validateParticipants(playerIds, participants, true)
   const missing = playerIds.filter((id) => !participants.has(id))
   // The legacy single buy-in allows current session players who left the group.
   await requireActiveMembers(
@@ -128,20 +127,20 @@ async function recordBatch(
   mode: 'buy-in' | 'join',
 ) {
   // Verify ownership before accepting a replay, including after settlement.
+  const playerIds = command.entries.map(entry => entry.player_id)
   const session = await requireSession(groupId, sessionId)
-  if (await alreadyRecorded(sessionId, command))
+  const [recorded, participants] = await Promise.all([
+    alreadyRecorded(sessionId, command),
+    mode === 'buy-in' && session.status === 'OPEN' ? readParticipants(sessionId, playerIds) : null,
+  ])
+  if (recorded)
     return { count: command.entries.length }
   if (session.status !== 'OPEN')
     throw new DomainError('conflict', 'Session is not open')
   // A join and its initial buy-in share an instant when both writes succeed together.
   const timestamp = mode === 'join' ? { created_at: now() } : {}
-  await prepareParticipants(
-    groupId,
-    sessionId,
-    command.entries.map((entry) => entry.player_id),
-    mode,
-    timestamp,
-  )
+  if (participants) validateParticipants(playerIds, participants, false)
+  else await prepareParticipants(groupId, sessionId, playerIds, 'join', timestamp)
 
   // The buy-in rows are one atomic INSERT. Participant preparation is separate;
   // stable IDs allow retry after either a partial join or a lost response.

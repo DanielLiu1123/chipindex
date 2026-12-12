@@ -15,6 +15,8 @@ import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 import LeaderboardView from '../components/LeaderboardView'
 import * as leaderboard from './leaderboard'
+import * as client from './client'
+import { computeLeaderboardStats } from './stats'
 import type { Player } from './domain-types'
 
 // Model Next's search-param subscription; native replaceState does not emit popstate.
@@ -144,10 +146,28 @@ const sessions = [
     ],
   },
 ]
+const standings = computeLeaderboardStats(players, sessions)
+
+it('fetches history only on demand, retries failures and reuses the result', async () => {
+  const load = vi.spyOn(client, 'leaderboardHistory')
+    .mockRejectedValueOnce(new Error('Unavailable'))
+    .mockResolvedValue(sessions)
+  render(<LeaderboardView groupId="g1" standings={standings} />)
+  expect(screen.getByRole('link', { name: 'Alice' })).toBeTruthy()
+  expect(load).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('radio', { name: 'Chart' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry loading history' }))
+  await screen.findByTestId('leaderboard-chart')
+  fireEvent.click(screen.getByRole('radio', { name: 'Table' }))
+  openOptions()
+  fireEvent.click(screen.getByRole('button', { name: 'THIS MONTH' }))
+  expect(load).toHaveBeenCalledTimes(2)
+})
+
 it('defers chart data until Chart opens and reuses player totals when sorting or switching units', async () => {
   const totals = vi.spyOn(leaderboard, 'leaderboardStatsForRange')
   const series = vi.spyOn(leaderboard, 'buildChartData')
-  render(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
   fireEvent.click(screen.getByRole('button', { name: 'CNY ↓' }))
   expect(series).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('radio', { name: 'Chart' }))
@@ -161,7 +181,7 @@ it('defers chart data until Chart opens and reuses player totals when sorting or
 })
 
 it('shares an applied calendar range between rankings and rebased CNY/chip curves', async () => {
-  render(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
   openCustom()
   day('2026-01-01')
   day('2026-01-31')
@@ -191,7 +211,7 @@ it('shares an applied calendar range between rankings and rebased CNY/chip curve
   ).toHaveLength(4)
 })
 it('applies presets and keeps the activity switch visible for empty periods', () => {
-  render(<LeaderboardView groupId="g1" players={players} sessions={[]} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={[]} />)
   const toggle = screen.getByRole('switch', {
     name: 'Active only',
   })
@@ -211,7 +231,7 @@ it('applies presets and keeps the activity switch visible for empty periods', ()
 })
 it('discards unapplied dates on Escape and outside interaction and returns focus', async () => {
   const user = userEvent.setup()
-  render(<LeaderboardView groupId="g1" players={players} sessions={[]} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={[]} />)
   openCustom()
   day('2026-01-10')
   day('2026-01-20')
@@ -231,7 +251,7 @@ it('discards unapplied dates on Escape and outside interaction and returns focus
 })
 it('closing the calendar discards its draft and custom ranges display compact same-year dates', async () => {
   const user = userEvent.setup()
-  render(<LeaderboardView groupId="g1" players={players} sessions={[]} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={[]} />)
   openCustom()
   day('2026-01-10')
   day('2026-01-20')
@@ -245,7 +265,7 @@ it('closing the calendar discards its draft and custom ranges display compact sa
   ).toBeTruthy()
 })
 it('keeps options mounted across a null-target touch blur before click', () => {
-  render(<LeaderboardView groupId="g1" players={players} sessions={[]} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={[]} />)
   openOptions()
   const option = screen.getByRole('button', { name: 'THIS MONTH' })
   fireEvent.pointerDown(option, { pointerType: 'touch' })
@@ -259,7 +279,7 @@ it('keeps options mounted across a null-target touch blur before click', () => {
 })
 
 it('starts a new custom range from the clicked date instead of keeping the old start', () => {
-  render(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
   openCustom()
   day('2026-01-15')
   day('2026-01-20')
@@ -270,7 +290,7 @@ it('starts a new custom range from the clicked date instead of keeping the old s
 it('restores only date and activity filters after leaving for a player and returning', async () => {
   const user = userEvent.setup()
   const initialHistoryLength = window.history.length
-  const board = render(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+  const board = render(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
   openOptions()
   fireEvent.click(screen.getByRole('button', { name: 'THIS MONTH' }))
   fireEvent.click(screen.getByRole('switch'))
@@ -283,7 +303,7 @@ it('restores only date and activity filters after leaving for a player and retur
   window.history.pushState(null, '', '/groups/g1/players/Alice')
   window.history.back()
   await waitFor(() => expect(window.location.href).toBe(leaderboardUrl))
-  render(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
   expect(screen.getByRole('button', { name: 'Date range: THIS MONTH' })).toBeTruthy()
   expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
   expect(screen.getByRole('radio', { name: 'Table' }).getAttribute('aria-checked')).toBe('true')
@@ -293,7 +313,7 @@ it('restores only date and activity filters after leaving for a player and retur
 
 it('restores a custom range on reload and updates mounted filters on history navigation', () => {
   act(() => window.history.replaceState(null, '', '/groups/g1?period=custom&start=2026-01-01&end=2026-01-31&active=0'))
-  render(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+  render(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
   expect(screen.getByRole('button', { name: 'Date range: 2026-01-01–01-31' })).toBeTruthy()
   expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
   act(() => window.history.replaceState(null, '', '/groups/g1'))
@@ -304,7 +324,7 @@ it('restores a custom range on reload and updates mounted filters on history nav
 it.each(['month', 'last-month', 'year'])('defers %s until hydration and uses the browser date without a mismatch', async period => {
   window.history.replaceState(null, '', `/groups/g1?period=${period}`)
   const decemberSessions = [{ ...sessions[0], date: '2026-12-31' }]
-  const view = <LeaderboardView groupId="g1" players={players} sessions={decemberSessions} />
+  const view = <LeaderboardView groupId="g1" standings={standings} sessions={decemberSessions} />
   // Advance across both a month and a year between SSR and browser hydration.
   vi.setSystemTime(new Date(2026, 11, 31, 23, 30))
   const serverHtml = renderToString(view)
@@ -330,7 +350,7 @@ it.each(['month', 'last-month', 'year'])('defers %s until hydration and uses the
 it('keeps all-time and custom filters server-rendered', () => {
   for (const query of ['', '?period=custom&start=2026-01-01&end=2026-01-31']) {
     window.history.replaceState(null, '', `/groups/g1${query}`)
-    const html = renderToString(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+    const html = renderToString(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
     expect(html).not.toContain('Loading leaderboard')
     expect(html).toContain('Alice')
   }
@@ -359,7 +379,7 @@ it('measures long names with the rendered font when the font shorthand is empty'
   }
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
   const name = 'Christopher Alexander Williams'
-  render(<LeaderboardView groupId="g1" players={players.map((player, index) => index === 0 ? { ...player, name } : player)} sessions={sessions} />)
+  render(<LeaderboardView groupId="g1" standings={standings.map(row => row.player.id === players[0].id ? { ...row, player: { ...row.player, name } } : row)} sessions={sessions} />)
   const playerColumn = document.querySelectorAll('col')[1] as HTMLTableColElement
   expect(context.font).toBe('normal 400 14px Arial')
   expect(parseFloat(playerColumn.style.width)).toBeGreaterThanOrEqual(name.length * 7)
@@ -381,7 +401,7 @@ it('resets hidden sorting after resize and keeps CNY when expanded again', () =>
     }
   }
   try {
-    render(<LeaderboardView groupId="g1" players={players} sessions={sessions} />)
+    render(<LeaderboardView groupId="g1" standings={standings} sessions={sessions} />)
     const measurements = measureText.mock.calls.length
     expect(measurements).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'CHIPS' }))

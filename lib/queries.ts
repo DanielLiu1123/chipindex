@@ -1,26 +1,17 @@
 import { sessionEventLog } from './session-event-log'
-import { DEFAULT_EXCHANGE_RATE, BUY_IN_UNIT, pogPlayerIds } from './session-rules'
+import { DEFAULT_EXCHANGE_RATE, BUY_IN_UNIT } from './session-rules'
 import { cache } from 'react'
 import { db } from './db'
 import { buyinSum, netChips } from './settlement'
 import { MAX_SESSION_PAGE_SIZE } from './session-pagination'
-import {
-  buildResultsBySession,
-  groupByPlayer,
-  type BuyInResultRow,
-  type ParticipantResultRow,
-} from './session-results'
+import { groupByPlayer } from './session-results'
+import type { PlayerStats } from './stats'
 import type {
   Group, GroupPlayer, Player, SessionStatus, SessionPageData, PlayerDetail,
   PlayerHistoryEntry, LiveSessionData, LiveBuyIn, SessionForEdit, EditParticipant,
-  SessionDetail, SessionsPage, SessionRow, LeaderboardData, ResultEntry,
+  SessionDetail, SessionsPage, SessionRow, LeaderboardSessionRow,
 } from './domain-types'
 
-// ── Central place for all table reads. Net result chips come from
-//    lib/settlement.ts, computed over non-deleted rows (see resultsBySession).
-//    Session-level deleted_at/status is filtered on the session table first.
-
-// Net chips per (session, player), over non-deleted rows.
 const RESULT_PAGE_SIZE = 1000
 
 function throwIfQueryError(error: unknown): void {
@@ -45,27 +36,6 @@ async function fetchAllResultRows<T>(
     rows.push(...page)
     if (page.length < RESULT_PAGE_SIZE) return rows
   }
-}
-
-async function resultsBySession(sessionIds: string[]): Promise<Map<string, ResultEntry[]>> {
-  if (sessionIds.length === 0) return new Map()
-  const [participantRows, buyInRows] = await Promise.all([
-    fetchAllResultRows<ParticipantResultRow>((from, to) => db
-      .from('session_participant')
-      .select('session_id, player_id, final_chips')
-      .is('deleted_at', null)
-      .in('session_id', sessionIds)
-      .order('id', { ascending: true })
-      .range(from, to)),
-    fetchAllResultRows<BuyInResultRow>((from, to) => db
-      .from('buy_in')
-      .select('session_id, player_id, amount')
-      .is('deleted_at', null)
-      .in('session_id', sessionIds)
-      .order('id', { ascending: true })
-      .range(from, to)),
-  ])
-  return buildResultsBySession(participantRows, buyInRows)
 }
 
 // cache() dedupes the player fetch within a single request, so pages that
@@ -162,94 +132,25 @@ export async function getAllPlayers(): Promise<Player[]> {
   return data ?? []
 }
 
-async function playerNameMap(playerIds?: string[]): Promise<Map<string, string>> {
-  const ids = playerIds ? [...new Set(playerIds)] : undefined
-  if (ids?.length === 0) return new Map()
-  let query = db.from('player').select('id, name').is('deleted_at', null)
-  if (ids) query = query.in('id', ids)
-  const { data, error } = await query
-  if (error) throw error
-  return new Map((data ?? []).map(player => [player.id, player.name]))
-}
-
-export async function getLeaderboardData(groupId: string): Promise<LeaderboardData> {
-  const [activeRows, sessionResult] = await Promise.all([
-    getGroupPlayers(groupId),
-    db.from('session')
-      .select('id, date, exchange_rate, ended_at')
-      .eq('group_id', groupId)
-      .is('deleted_at', null)
-      .eq('status', 'SETTLED')
-      .order('date', { ascending: true }),
-  ])
-  throwIfQueryError(sessionResult.error)
-  const sessionRows = (sessionResult.data ?? []).map(session => ({
-    ...session,
-    exchange_rate: exchangeRate(session.exchange_rate),
+export async function getStandings(groupId: string): Promise<PlayerStats[]> {
+  const rows = await fetchAllResultRows((from, to) => db.from('chipindex_standings')
+    .select('id, name, created_at, updated_at, deleted_at, total_chips, total_yuan, sessions_played, wins, pog_count')
+    .eq('group_id', groupId).order('created_at').order('id').range(from, to))
+  return rows.map(({ total_chips, total_yuan, sessions_played, wins, pog_count, ...player }) => ({
+    player, total_chips, total_yuan: Math.round(total_yuan * 100) / 100,
+    sessions_played, wins, pog_count, win_rate: sessions_played ? wins / sessions_played : 0,
   }))
-  const bySession = await resultsBySession(sessionRows.map(session => session.id))
-  const playerById = new Map(activeRows.map(row => [row.player.id, row.player]))
-  const historicalIds = [...new Set(
-    [...bySession.values()].flatMap(entries => entries.map(entry => entry.player_id)),
-  )].filter(playerId => !playerById.has(playerId))
-
-  if (historicalIds.length > 0) {
-    const { data, error } = await db
-      .from('player')
-      .select('id, name, created_at, updated_at, deleted_at')
-      .in('id', historicalIds)
-      .is('deleted_at', null)
-    throwIfQueryError(error)
-    for (const player of data ?? []) playerById.set(player.id, player)
-  }
-
-  return {
-    players: [...playerById.values()]
-      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)),
-    sessions: sessionRows.map(session => ({
-      ...session,
-      session_entries: bySession.get(session.id) ?? [],
-    })),
-  }
 }
 
-// ── sessions list ──────────────────────────────────────────────
-// OPEN pinned on top; SETTLED by date, then end time descending (nulls last).
-
-interface SessionListSource {
-  id: string
-  date: string
-  description: string | null
-  exchange_rate: number
-  status: 'OPEN' | 'SETTLED'
-  started_at: string | null
+export async function getLeaderboardHistory(groupId: string): Promise<LeaderboardSessionRow[]> {
+  const rows = await fetchAllResultRows((from, to) => db.from('chipindex_sessions')
+    .select('id, date, exchange_rate, ended_at, session_entries')
+    .eq('group_id', groupId).eq('status', 'SETTLED')
+    .order('date').order('id').range(from, to))
+  return rows.map(row => ({ ...row, exchange_rate: exchangeRate(row.exchange_rate) }))
 }
 
-const SESSION_LIST_COLUMNS = 'id, date, description, exchange_rate, status, started_at'
-
-async function buildSessionRows(rows: SessionListSource[]): Promise<SessionRow[]> {
-  if (rows.length === 0) return []
-  const byId = await resultsBySession(rows.map(session => session.id))
-  const names = await playerNameMap([...byId.values()].flatMap(entries => entries.map(entry => entry.player_id)))
-
-  return rows.map(session => {
-    const entries = byId.get(session.id) ?? []
-    const winners = pogPlayerIds(entries)
-    return {
-      id: session.id,
-      date: session.date,
-      description: session.description,
-      exchange_rate: session.exchange_rate,
-      status: session.status,
-      player_count: entries.length,
-      winners: session.status === 'SETTLED'
-        ? winners.map(player_id => ({ name: names.get(player_id) ?? player_id, player_id }))
-        : [],
-    }
-  })
-}
-
-async function countSessionsByStatus(groupId: string, status: SessionListSource['status']): Promise<number> {
+async function countSessionsByStatus(groupId: string, status: SessionStatus): Promise<number> {
   const { count, error } = await db
     .from('session')
     .select('id', { count: 'exact', head: true })
@@ -262,16 +163,15 @@ async function countSessionsByStatus(groupId: string, status: SessionListSource[
 
 async function fetchSessionSlice(
   groupId: string,
-  status: SessionListSource['status'],
+  status: SessionStatus,
   from: number,
   limit: number,
-): Promise<SessionListSource[]> {
+): Promise<SessionRow[]> {
   if (limit <= 0) return []
   const query = db
-    .from('session')
-    .select(SESSION_LIST_COLUMNS)
+    .from('chipindex_sessions')
+    .select('id, date, description, exchange_rate, status, player_count, winners')
     .eq('group_id', groupId)
-    .is('deleted_at', null)
     .eq('status', status)
 
   const orderedQuery = status === 'OPEN'
@@ -311,7 +211,7 @@ export async function getSessionsPage(groupId: string, requestedPage = 1, reques
   ])
 
   return {
-    sessions: await buildSessionRows([...openRows, ...settledRows]),
+    sessions: [...openRows, ...settledRows],
     page,
     page_size: pageSize,
     total,
@@ -337,40 +237,17 @@ interface SessionAggregateSource {
 }
 
 async function loadSessionAggregate(groupId: string, id: string): Promise<SessionAggregateSource | null> {
-  const sessionResult = await db
-    .from('session')
-    .select('id, created_at, date, description, exchange_rate, buy_in_unit, started_at, ended_at, status')
-    .eq('group_id', groupId)
-    .eq('id', id)
-    .is('deleted_at', null)
-    .maybeSingle()
-  throwIfQueryError(sessionResult.error)
-  if (!sessionResult.data) return null
-
-  const [participants, buy_ins] = await Promise.all([
-    fetchAllResultRows<SessionAggregateSource['participants'][number]>((from, to) => db.from('session_participant')
-      .select('id, player_id, final_chips, settled_at, created_at')
-      .is('deleted_at', null)
-      .eq('session_id', id)
-      .order('created_at', { ascending: true }).order('id', { ascending: true })
-      .range(from, to)),
-    fetchAllResultRows<LiveBuyIn>((from, to) => db.from('buy_in')
-      .select('id, player_id, amount, created_at')
-      .is('deleted_at', null)
-      .eq('session_id', id)
-      .order('created_at', { ascending: true }).order('id', { ascending: true })
-      .range(from, to)),
-  ])
-  const names = await playerNameMap(participants.map(participant => participant.player_id))
+  const { data, error } = await db.from('chipindex_snapshot')
+    .select('id, created_at, date, description, exchange_rate, buy_in_unit, started_at, ended_at, status, participants, buy_ins')
+    .eq('group_id', groupId).eq('id', id).maybeSingle()
+  throwIfQueryError(error)
+  if (!data) return null
+  const { participants, buy_ins, ...session } = data
   return {
-    session: {
-      ...sessionResult.data,
-      exchange_rate: exchangeRate(sessionResult.data.exchange_rate),
-      status: sessionStatus(sessionResult.data.status),
-    },
+    session: { ...session, exchange_rate: exchangeRate(session.exchange_rate), status: sessionStatus(session.status) },
     participants,
     buy_ins,
-    names,
+    names: new Map(participants.map(p => [p.player_id, p.name ?? p.player_id])),
   }
 }
 
@@ -443,60 +320,35 @@ export async function getSessionPageData(groupId: string, id: string): Promise<S
     : { status: 'SETTLED', events, session: sessionDetailFromAggregate(source) }
 }
 
-// ── player detail ──────────────────────────────────────────────
+// A failed snapshot read must not turn a committed command into a failed write.
+// The client falls back to refresh for missing, stale or settled sessions.
+export async function getOpenSnapshot(groupId: string, id: string) {
+  try {
+    const page = await getSessionPageData(groupId, id)
+    return page?.status === 'OPEN' ? page : null
+  } catch (error) {
+    console.error('Failed to load post-command session snapshot', error)
+    return null
+  }
+}
 
 export async function getPlayerDetail(groupId: string, id: string): Promise<PlayerDetail | null> {
-  // sessions this player took part in that are settled and not deleted
-  const [playerResult, groupPlayerResult, groupSessionsResult] = await Promise.all([
+  // Rank before filtering by player so ties include opponents, without
+  // transferring anyone else's buy-ins or constructing a session ID list.
+  const [player, membership, results] = await Promise.all([
     db.from('player').select('id, name').eq('id', id).is('deleted_at', null).maybeSingle(),
-    db.from('group_player').select('id, group_id, player_id, created_at, updated_at, deleted_at').eq('group_id', groupId).eq('player_id', id).is('deleted_at', null).maybeSingle(),
-    db.from('session').select('id').eq('group_id', groupId).eq('status', 'SETTLED').is('deleted_at', null),
+    db.from('group_player').select('*').eq('group_id', groupId).eq('player_id', id).is('deleted_at', null).maybeSingle(),
+    fetchAllResultRows((from, to) => db.from('chipindex_results')
+      .select('session_id, date, description, exchange_rate, ended_at, chips, final_chips, total_buyin, buy_in_count, is_pog')
+      .eq('group_id', groupId).eq('status', 'SETTLED').eq('player_id', id)
+      .order('session_id').range(from, to)),
   ])
-  throwIfQueryError(playerResult.error)
-  throwIfQueryError(groupPlayerResult.error)
-  throwIfQueryError(groupSessionsResult.error)
-  const { data: player } = playerResult
-  const { data: groupPlayer } = groupPlayerResult
-  const { data: groupSessions } = groupSessionsResult
-  if (!player) return null
-  const groupSessionIds = ((groupSessions ?? []) as { id: string }[]).map(session => session.id)
-  let mySessionIds: string[] = []
-  if (groupSessionIds.length > 0) {
-    const { data: myParts, error } = await db
-      .from('session_participant')
-      .select('session_id')
-      .eq('player_id', id)
-      .in('session_id', groupSessionIds)
-      .is('deleted_at', null)
-    throwIfQueryError(error)
-    mySessionIds = ((myParts ?? []) as { session_id: string }[]).map(p => p.session_id)
-  }
-  if (!groupPlayer && mySessionIds.length === 0) return null
-  const group_player = groupPlayer ? groupPlayer as GroupPlayer : null
-  if (mySessionIds.length === 0) return { id: player.id, name: player.name, group_player, entries: [] }
-
-  const { data: sessions, error } = await db
-    .from('session')
-    .select('id, date, description, exchange_rate, ended_at')
-    .is('deleted_at', null)
-    .eq('status', 'SETTLED')
-    .eq('group_id', groupId)
-    .in('id', mySessionIds)
-  throwIfQueryError(error)
-  const sessionRows = (sessions ?? []).map(session => ({ ...session, exchange_rate: exchangeRate(session.exchange_rate) }))
-  const allBySession = await resultsBySession(sessionRows.map(s => s.id))
-
-  const entries: PlayerHistoryEntry[] = sessionRows.map(s => {
-    const all = allBySession.get(s.id) ?? []
-    const mine = all.find(e => e.player_id === id)
-    return {
-      session_id: s.id,
-      chips: mine?.chips ?? 0,
-      final_chips: mine?.final_chips ?? null,
-      total_buyin: mine?.total_buyin ?? 0,
-      buy_in_count: mine?.buy_in_count ?? 0,
-      sessions: { ...s, session_entries: all },
-    }
-  })
-  return { id: player.id, name: player.name, group_player, entries }
+  throwIfQueryError(player.error)
+  throwIfQueryError(membership.error)
+  if (!player.data || (!membership.data && !results.length)) return null
+  const entries: PlayerHistoryEntry[] = results.map(({ date, description, exchange_rate, ended_at, is_pog, ...entry }) => ({
+    ...entry,
+    sessions: { id: entry.session_id, date, description, exchange_rate: exchangeRate(exchange_rate), ended_at, is_pog },
+  }))
+  return { ...player.data, group_player: membership.data, entries }
 }

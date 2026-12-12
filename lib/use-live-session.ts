@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ApiClientError,
+  readLiveSnapshot,
   updateSession,
   cashOutSessionParticipant,
   removeSessionParticipant,
@@ -14,7 +15,7 @@ import {
 import { errorMessage } from './error-message'
 import { activeFinalEntries } from './live-session'
 import type { LiveParticipant, LiveSessionData } from './domain-types'
-import type { BatchBuyInCommand } from './contracts'
+import type { BatchBuyInCommand, BatchBuyInResponse, LiveSnapshot } from './contracts'
 
 type Panel =
   | { kind: 'none' | 'buy-in' | 'add-players' | 'rate' }
@@ -23,7 +24,12 @@ type Panel =
 
 // One owner for session commands, their pending lifetime and refresh behavior.
 // Buy-in request IDs/retries remain owned by usePlayerAction inside its dialog.
-export function useLiveSession(groupId: string, session: LiveSessionData) {
+export function useLiveSession(groupId: string, initial: LiveSessionData) {
+  // A new server render supersedes
+  // any snapshot obtained from the preceding batch response.
+  const [latest, setLatest] = useState<{ base: LiveSessionData; data: LiveSnapshot }>()
+  const snapshot = latest?.base === initial ? latest.data : undefined
+  const session = snapshot?.session ?? initial
   const router = useRouter()
   const [panel, setPanel] = useState<Panel>({ kind: 'none' })
   const [finals, setFinals] = useState<Record<string, string>>({})
@@ -44,7 +50,7 @@ export function useLiveSession(groupId: string, session: LiveSessionData) {
 
   async function run(
     command: () => Promise<unknown>,
-    success: () => void,
+    success: () => void | Promise<void>,
     failure = (reason: unknown) => setError(errorMessage(reason)),
   ) {
     if (busy.current || refreshing) return
@@ -53,7 +59,7 @@ export function useLiveSession(groupId: string, session: LiveSessionData) {
     setError('')
     try {
       await command()
-      success()
+      await success()
     } catch (reason) {
       failure(reason)
     } finally {
@@ -62,9 +68,16 @@ export function useLiveSession(groupId: string, session: LiveSessionData) {
     }
   }
   const refresh = () => startTransition(() => router.refresh())
-  function finish() {
+  function applySnapshot(data: LiveSnapshot | null | undefined) {
+    if (data && data.session.id === initial.id) setLatest({ base: initial, data })
+    else refresh()
+  }
+
+  // Existing mutation endpoints with empty responses keep their wire format.
+  async function finish() {
+    const result = await readLiveSnapshot(groupId, session.id).catch(() => null)
+    applySnapshot(result?.snapshot)
     setPanel({ kind: 'none' })
-    refresh()
   }
 
   function confirmCashOut(finalChips: number) {
@@ -120,6 +133,8 @@ export function useLiveSession(groupId: string, session: LiveSessionData) {
     )
   }
   return {
+    session,
+    events: snapshot?.events,
     panel,
     finals,
     pending: pending || refreshing,
@@ -148,15 +163,15 @@ export function useLiveSession(groupId: string, session: LiveSessionData) {
     confirmRemove,
     confirmSettlement,
     revokeBuyIn: (id: string) =>
-      run(() => revokeBuyIn(groupId, session.id, id), refresh),
+      run(() => revokeBuyIn(groupId, session.id, id), finish),
     undoCashOut: (id: string) =>
       run(
         () => undoSessionParticipantCashOut(groupId, session.id, id),
-        refresh,
+        finish,
       ),
-    buyInSaved: (command: BatchBuyInCommand) => {
-      setReceipt(command)
-      refresh()
+    buyInSaved: (command: BatchBuyInCommand, data: BatchBuyInResponse['snapshot']) => {
+      if (panel.kind === 'buy-in') setReceipt(command)
+      applySnapshot(data)
     },
     dismissReceipt: () => setReceipt(null),
   }

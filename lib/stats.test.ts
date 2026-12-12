@@ -35,8 +35,8 @@ const sessions: LeaderboardSessionRow[] = [
     exchange_rate: 40,
     ended_at: null,
     session_entries: [
-      { player_id: 'alice', chips: 4000, final_chips: 6000, total_buyin: 2000, buy_in_count: 1 },
-      { player_id: 'bob', chips: -4000, final_chips: 0, total_buyin: 4000, buy_in_count: 2 },
+      { player_id: 'alice', chips: 4000 },
+      { player_id: 'bob', chips: -4000 },
     ],
   },
   {
@@ -45,8 +45,8 @@ const sessions: LeaderboardSessionRow[] = [
     exchange_rate: 40,
     ended_at: null,
     session_entries: [
-      { player_id: 'alice', chips: -2000, final_chips: 0, total_buyin: 2000, buy_in_count: 1 },
-      { player_id: 'bob', chips: 2000, final_chips: 4000, total_buyin: 2000, buy_in_count: 1 },
+      { player_id: 'alice', chips: -2000 },
+      { player_id: 'bob', chips: 2000 },
     ],
   },
 ]
@@ -73,14 +73,6 @@ function makeEntry({
   exchange_rate = 40,
 }: EntryOptions): PlayerHistoryEntry {
   const resolvedFinal = final_chips === undefined ? total_buyin + chips : final_chips
-  const resultEntry = {
-    player_id: 'alice',
-    chips,
-    final_chips: resolvedFinal,
-    total_buyin,
-    buy_in_count,
-  }
-
   return {
     session_id,
     chips,
@@ -93,7 +85,7 @@ function makeEntry({
       description: null,
       exchange_rate,
       ended_at,
-      session_entries: [resultEntry],
+      is_pog: true,
     },
   }
 }
@@ -214,7 +206,7 @@ describe('computePlayerHistory', () => {
           description: null,
           exchange_rate: 40,
           ended_at: null,
-          session_entries: sessions[1].session_entries,
+          is_pog: false,
         },
       },
       {
@@ -229,7 +221,7 @@ describe('computePlayerHistory', () => {
           description: 'first game',
           exchange_rate: 40,
           ended_at: null,
-          session_entries: sessions[0].session_entries,
+          is_pog: true,
         },
       },
     ],
@@ -396,29 +388,14 @@ describe('computePlayerHistory', () => {
     expect(result.pogCount).toBe(1)
   })
 
-  it('computes POG from normalized settlement net values', () => {
+  it('uses the database POG flag independently of the player net', () => {
     const entry = makeEntry({
       session_id: 'normalized-pog',
       chips: 1000,
       total_buyin: 2000,
       final_chips: 2000,
     })
-    entry.sessions.session_entries = [
-      {
-        player_id: 'alice',
-        chips: 1000,
-        final_chips: 2000,
-        total_buyin: 2000,
-        buy_in_count: 1,
-      },
-      {
-        player_id: 'bob',
-        chips: 0,
-        final_chips: 3000,
-        total_buyin: 2000,
-        buy_in_count: 1,
-      },
-    ]
+    entry.sessions.is_pog = false
 
     const result = computePlayerHistory(makePlayerDetail([entry]))
 

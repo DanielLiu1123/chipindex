@@ -15,16 +15,14 @@ export const dynamic = 'force-dynamic'
 
 export default async function SessionDetailPage({ params }: { params: Promise<{ groupId: string; id: string }> }) {
   const { groupId, id } = await params
-  const data = await getSessionPageData(groupId, id)
-  if (!data) notFound()
+  const [data, group] = await Promise.all([getSessionPageData(groupId, id), getGroup(groupId)])
+  if (!data || !group) notFound()
   if (data.status === 'OPEN') {
     const players = await getPlayersWithActivity(groupId)
     return <LiveSession groupId={groupId} session={data.session} allPlayers={players} events={data.events} />
   }
 
   const settled = data.session
-  const group = await getGroup(groupId)
-  if (!group) notFound()
   const summary: SessionSummaryData = {
     group_name: group.name,
     date: settled.date,

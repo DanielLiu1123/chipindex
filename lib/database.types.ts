@@ -227,7 +227,35 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      chipindex_results: {
+        Row: Pick<Tables<'session'>, 'group_id' | 'status' | 'date' | 'ended_at' | 'description' | 'exchange_rate'> & {
+          session_id: string; player_id: string; final_chips: number | null
+          total_buyin: number; buy_in_count: number; chips: number; is_pog: boolean
+        }
+        Relationships: []
+      }
+      chipindex_standings: {
+        Row: Tables<'player'> & {
+          group_id: string; total_chips: number; total_yuan: number
+          sessions_played: number; wins: number; pog_count: number
+        }
+        Relationships: []
+      }
+      chipindex_sessions: {
+        Row: Pick<Tables<'session'>, 'group_id' | 'id' | 'date' | 'description' | 'status' | 'exchange_rate' | 'started_at' | 'ended_at'> & {
+          player_count: number
+          winners: { player_id: string; name: string }[]
+          session_entries: { player_id: string; chips: number }[]
+        }
+        Relationships: []
+      }
+      chipindex_snapshot: {
+        Row: Omit<Tables<'session'>, 'updated_at' | 'deleted_at'> & {
+          participants: (Pick<Tables<'session_participant'>, 'id' | 'player_id' | 'created_at' | 'settled_at' | 'final_chips'> & { name: string | null })[]
+          buy_ins: Pick<Tables<'buy_in'>, 'id' | 'player_id' | 'amount' | 'created_at'>[]
+        }
+        Relationships: []
+      }
     }
     Functions: {
       [_ in never]: never

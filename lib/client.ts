@@ -5,6 +5,8 @@ import { GENERIC_ERROR_MESSAGE } from './error-message'
 
 import type {
   BatchBuyInCommand,
+  BatchBuyInResponse,
+  LiveSnapshot,
   CashOutParticipantCommand,
   GroupPlayerCommand,
   ImportSessionCommand,
@@ -14,7 +16,7 @@ import type {
   StartSessionCommand,
   UpdateSessionCommand,
 } from './contracts'
-import type { Group, GroupPlayer, Player } from '@/lib/domain-types'
+import type { Group, GroupPlayer, Player, LeaderboardSessionRow } from '@/lib/domain-types'
 
 export class ApiClientError extends Error {
   status: number
@@ -66,6 +68,9 @@ export const login = (password: string) =>
 
 export const logout = () => request<{ ok: true }>('DELETE', '/api/auth')
 
+export const leaderboardHistory = (groupId: string) =>
+  request<LeaderboardSessionRow[]>('GET', `/api/groups/${groupId}/leaderboard`)
+
 export const listGroups = () => request<Group[]>('GET', '/api/groups')
 
 export const createGroup = (name: string) =>
@@ -99,10 +104,13 @@ export const deleteSession = (groupId: string, sessionId: string) =>
   request<void>('DELETE', `/api/groups/${groupId}/sessions/${sessionId}`)
 
 export const addBatchBuyIn = (groupId: string, sessionId: string, command: BatchBuyInCommand) =>
-  request<{ count: number }>('POST', `/api/groups/${groupId}/sessions/${sessionId}/buyin/batch`, command)
+  request<BatchBuyInResponse>('POST', `/api/groups/${groupId}/sessions/${sessionId}/buyin/batch`, command)
 
 export const addBatchSessionParticipants = (groupId: string, sessionId: string, command: BatchBuyInCommand) =>
-  request<{ count: number }>('POST', `/api/groups/${groupId}/sessions/${sessionId}/participant/batch`, command)
+  request<BatchBuyInResponse>('POST', `/api/groups/${groupId}/sessions/${sessionId}/participant/batch`, command)
+
+export const readLiveSnapshot = (groupId: string, sessionId: string) =>
+  request<{ snapshot: LiveSnapshot | null }>('GET', `/api/groups/${groupId}/sessions/${sessionId}`)
 
 export const revokeBuyIn = (groupId: string, sessionId: string, buyInId: string) =>
   request<void>('DELETE', `/api/groups/${groupId}/sessions/${sessionId}/buyin/${buyInId}`)

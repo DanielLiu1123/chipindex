@@ -1,19 +1,18 @@
 import { notFound } from 'next/navigation'
-import { getGroup, getLeaderboardData } from '@/lib/queries'
+import { getGroup, getLeaderboardHistory, getStandings } from '@/lib/queries'
 import LeaderboardView from '@/components/LeaderboardView'
 
-export const dynamic = 'force-dynamic'
-
-export default async function GroupLeaderboardPage({ params }: { params: Promise<{ groupId: string }> }) {
-  const { groupId } = await params
-  const [group, leaderboard] = await Promise.all([
+export default async function GroupLeaderboardPage({ params, searchParams }: {
+  params: Promise<{ groupId: string }>
+  searchParams: Promise<{ period?: string }>
+}) {
+  const [{ groupId }, { period }] = await Promise.all([params, searchParams])
+  const [group, standings, history] = await Promise.all([
     getGroup(groupId),
-    getLeaderboardData(groupId),
+    getStandings(groupId),
+    period ? getLeaderboardHistory(groupId) : undefined,
   ])
   if (!group) notFound()
-  return <LeaderboardView
-    groupId={groupId}
-    players={leaderboard.players}
-    sessions={leaderboard.sessions}
-  />
+  return <LeaderboardView key={groupId} groupId={groupId}
+    standings={standings} sessions={history} />
 }
