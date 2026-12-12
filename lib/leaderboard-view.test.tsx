@@ -43,7 +43,7 @@ vi.mock('next/link', () => ({
 }))
 vi.mock('../components/LeaderboardChart', () => ({
   default: (props: { data: unknown; mode: string }) =>
-    createElement(
+    props.data && createElement(
       'pre',
       { 'data-testid': 'leaderboard-chart' },
       JSON.stringify(props),

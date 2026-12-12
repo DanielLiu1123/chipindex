@@ -104,11 +104,7 @@ function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
         <SegmentedControl
           className={actionStyles.segmented}
           value={view}
-          onValueChange={next => {
-            // Download Recharts while the first history request is in flight.
-            if (next === 'chart' && !sessions) void import('@/components/LeaderboardChart').catch(() => {})
-            setView(next)
-          }}
+          onValueChange={setView}
           label="Leaderboard view"
           options={[
             { value: 'table', label: 'Table', icon: <Table2 aria-hidden="true" /> },
@@ -135,7 +131,7 @@ function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
 
       {needHistory && (failed
         ? <Button variant="outline" onClick={() => setFailed(false)}>Retry loading history</Button>
-        : <LeaderboardSkeleton />)}
+        : view === 'table' && <LeaderboardSkeleton />)}
       {emptyRange && (
         <p className="py-12 text-center text-xs text-muted-foreground tracking-normal">
           NO SESSIONS
@@ -144,12 +140,14 @@ function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
       {!needHistory && !emptyRange && view === 'table' && (
         <LeaderboardTable groupId={groupId} stats={stats} sort={sort} onSort={setSort} />
       )}
-      {!needHistory && !emptyRange && view === 'chart' && (
+      {!(needHistory && failed) && !emptyRange && view === 'chart' && (
         <div className="surface">
           <div className="flex justify-end px-2 mb-4">
             <ValueUnitControl value={chartMode} onValueChange={setChartMode} />
           </div>
-          {chartData === null ? (
+          {/* Mount the dynamic boundary as soon as Chart opens so the
+              module and net history can resolve in the same render cycle. */}
+          {chartData === null && !needHistory ? (
             <p className="text-muted-foreground text-xs tracking-normal px-2">
               NEED AT LEAST 2 SESSIONS TO SHOW CHART.
             </p>

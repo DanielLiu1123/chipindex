@@ -53,11 +53,12 @@ export default function LeaderboardChart({
   players,
   mode,
 }: {
-  data: LeaderboardChartPoint[]
+  data: LeaderboardChartPoint[] | null
   players: ChartPlayer[]
   mode: 'chips' | 'cny'
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  if (!data) return <div className="h-[360px]" role="status" aria-label="Loading chart" />
   const dateBySessionId = new Map(data.map(point => [point.session_id, point.date]))
   const formatSessionDate = (sessionId: unknown) => {
     const id = String(sessionId)
