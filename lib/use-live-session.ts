@@ -25,8 +25,7 @@ type Panel =
 // One owner for session commands, their pending lifetime and refresh behavior.
 // Buy-in request IDs/retries remain owned by usePlayerAction inside its dialog.
 export function useLiveSession(groupId: string, initial: LiveSessionData) {
-  // A new server render supersedes
-  // any snapshot obtained from the preceding batch response.
+  // New server props supersede local snapshots from the previous render.
   const [latest, setLatest] = useState<{ base: LiveSessionData; data: LiveSnapshot }>()
   const snapshot = latest?.base === initial ? latest.data : undefined
   const session = snapshot?.session ?? initial

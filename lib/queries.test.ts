@@ -29,6 +29,7 @@ import {
   getPlayerDetail,
   getSessionForEdit,
   getSessionPageData,
+  getOpenSnapshot,
   getSessionsPage,
 } from './queries'
 
@@ -259,12 +260,21 @@ describe('leaderboard reads', () => {
 })
 
 describe('getSessionPageData', () => {
+  it('falls back to a route refresh after a committed write if the session has settled', async () => {
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', status: 'SETTLED', participants: [], buy_ins: [],
+    } }] })
+    expect(await getOpenSnapshot('g1', 's1')).toBeNull()
+    expect(dbMocks.chains[0].eq.mock.calls).toEqual([['group_id', 'g1'], ['id', 's1']])
+  })
+
   it('includes buy-ins beyond the first database page in the event log', async () => {
     const start = '2026-11-25T12:00:00Z'
     const buys = Array.from({ length: 1001 }, (_, i) => ({
       id: String(i), player_id: 'alice', amount: 2000, created_at: '2026-11-25T13:00:00Z',
     }))
-    mockQueryResponses({ chipindex_snapshot: [{ data: { id: 's1', started_at: start, ended_at: null, status: 'OPEN',
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', started_at: start, ended_at: null, status: 'OPEN',
       participants: [{ player_id: 'alice', name: 'Alice', created_at: start, settled_at: null, final_chips: null }],
       buy_ins: buys,
     } }] })
@@ -275,7 +285,8 @@ describe('getSessionPageData', () => {
   })
 
   it('exposes frozen final chips and participant settlement time for an open session', async () => {
-    mockQueryResponses({ chipindex_snapshot: [{ data: { id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN',
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN',
       participants: [{ id: 'part-1', player_id: 'alice', final_chips: 5600, settled_at: '2026-08-19T14:36:00Z', created_at: '2026-08-19T12:00:00Z' }],
       buy_ins: [{ id: 'buy-1', player_id: 'alice', amount: 4000, created_at: '2026-08-19T12:00:00Z' }],
     } }] })
@@ -295,7 +306,8 @@ describe('getSessionPageData', () => {
   })
 
   it('orders live participants by session join time, then player id', async () => {
-    mockQueryResponses({ chipindex_snapshot: [{ data: { id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN',
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN',
       participants: [
         { id: 'part-new', player_id: 'new-player', final_chips: null, settled_at: null, created_at: '2026-08-03T00:00:00Z' },
         { id: 'part-b', player_id: 'same-time-b', final_chips: null, settled_at: null, created_at: '2026-08-02T00:00:00Z' },
@@ -318,7 +330,8 @@ describe('getSessionPageData', () => {
   })
 
   it('loads a settled session once and only fetches names for its participants', async () => {
-    mockQueryResponses({ chipindex_snapshot: [{ data: { id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED',
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED',
       participants: [{ id: 'part-1', player_id: 'alice', name: 'Alice', final_chips: 6000, settled_at: '2026-08-08T09:45:00Z' }],
       buy_ins: [{ id: 'buy-1', player_id: 'alice', amount: 2000, created_at: '2026-08-08T06:59:27Z' }],
     } }] })
@@ -342,7 +355,8 @@ describe('getSessionPageData', () => {
   })
 
   it('orders settled participants by net descending, then player id', async () => {
-    mockQueryResponses({ chipindex_snapshot: [{ data: { id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'SETTLED',
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'SETTLED',
       participants: [
         { id: 'part-low', player_id: 'low-player', final_chips: 1000, settled_at: '2026-08-08T10:00:00Z' },
         { id: 'part-b', player_id: 'same-net-b', final_chips: 4000, settled_at: '2026-08-08T10:00:00Z' },
@@ -373,8 +387,8 @@ describe('getSessionPageData', () => {
 describe('getSessionForEdit', () => {
   it('returns editable buy-in and session end times without leaking settlement metadata', async () => {
     mockQueryResponses({ chipindex_snapshot: [{ data: {
-        id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000,
-        started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED',
+      id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000,
+      started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED',
       participants: [{
         id: 'part-1', player_id: 'alice', final_chips: 3500,
         settled_at: '2026-08-08T09:45:00Z', created_at: '2026-08-08T09:01:00Z',

@@ -104,7 +104,11 @@ function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
         <SegmentedControl
           className={actionStyles.segmented}
           value={view}
-          onValueChange={setView}
+          onValueChange={next => {
+            // Download Recharts while the first history request is in flight.
+            if (next === 'chart' && !sessions) void import('@/components/LeaderboardChart').catch(() => {})
+            setView(next)
+          }}
           label="Leaderboard view"
           options={[
             { value: 'table', label: 'Table', icon: <Table2 aria-hidden="true" /> },
