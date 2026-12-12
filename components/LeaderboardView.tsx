@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import ValueUnitControl from '@/components/ValueUnitControl'
 import { Table2, ChartNoAxesCombined, Plus } from 'lucide-react'
-import { useEffect, useState, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import Link from 'next/link'
-import { leaderboardHistory } from '@/lib/client'
+import { useLeaderboardHistory } from '@/lib/use-leaderboard-history'
 import { filterLowActivityPlayers, type PlayerStats } from '@/lib/stats'
 import dynamic from 'next/dynamic'
 import {
@@ -21,7 +21,7 @@ import {
 } from '@/lib/leaderboard'
 import LeaderboardDateFilter from '@/components/LeaderboardDateFilter'
 import { useSearchParams } from 'next/navigation'
-import { readLeaderboardFilters, updateLeaderboardFilterQuery, type LeaderboardFilters } from '@/lib/leaderboard-filter-query'
+import { isRelativePeriod, readLeaderboardFilters, updateLeaderboardFilterQuery, type LeaderboardFilters } from '@/lib/leaderboard-filter-query'
 import type { LeaderboardSessionRow } from '@/lib/domain-types'
 import { useBrowserReady } from '@/lib/use-browser-ready'
 import { LeaderboardSkeleton } from '@/components/PageSkeleton'
@@ -42,7 +42,7 @@ export default function LeaderboardView(props: Props) {
   const filters = useMemo(() => {
     const period = searchParams.get('period')
     // Relative dates must never be resolved using the server's local timezone.
-    if (!ready && (period === 'month' || period === 'last-month' || period === 'year')) return null
+    if (!ready && isRelativePeriod(period)) return null
     return readLeaderboardFilters(searchParams)
   }, [searchParams, ready])
 
@@ -52,26 +52,15 @@ export default function LeaderboardView(props: Props) {
 }
 
 function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
-  const { groupId, filters, standings } = props
-  const players = useMemo(() => standings.map(row => row.player), [standings])
+  const { groupId, filters } = props
   const [view, setView] = useState<'table' | 'chart'>('table')
   const [chartMode, setChartMode] = useState<'chips' | 'cny'>('cny')
   const [sort, setSort] = useState(defaultLeaderboardSort)
   const { filter, hideLowActivity } = filters
 
-  const [loaded, setLoaded] = useState<{ source: PlayerStats[]; rows: LeaderboardSessionRow[] }>()
-  const [failed, setFailed] = useState(false)
-  const sessions = props.sessions ?? (loaded?.source === standings ? loaded.rows : undefined)
-  const needHistory = !sessions && (view === 'chart' || filter.period !== 'all')
-  useEffect(() => {
-    if (!needHistory || failed) return
-    let active = true
-    leaderboardHistory(groupId).then(
-      rows => { if (active) setLoaded({ source: standings, rows }) },
-      () => { if (active) setFailed(true) },
-    )
-    return () => { active = false }
-  }, [groupId, needHistory, failed, standings])
+  const history = useLeaderboardHistory(props, view === 'chart' || filter.period !== 'all')
+  const { standings, sessions } = history.status === 'ready' ? history : props
+  const players = useMemo(() => standings.map(row => row.player), [standings])
 
   function updateFilters(patch: Partial<LeaderboardFilters>) {
     const url = new URL(window.location.href)
@@ -82,21 +71,56 @@ function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
   const start = range?.start
   const end = range?.end
   const ranged = useMemo(
-    () => sessions
-      ? leaderboardStatsForRange(players, sessions, start && end ? { start, end } : null)
-      : { stats: standings, sessions: [] },
+    () => sessions && start && end
+      ? leaderboardStatsForRange(players, sessions, { start, end })
+      : { stats: standings, sessions: sessions ?? [] },
     [players, sessions, standings, start, end],
   )
   const stats = useMemo(
     () => hideLowActivity ? filterLowActivityPlayers(ranged.stats).visibleStats : ranged.stats,
     [ranged.stats, hideLowActivity],
   )
-  const emptyRange = !needHistory && range !== null && ranged.sessions.length === 0
+  const emptyRange = history.status === 'ready' && range !== null && ranged.sessions.length === 0
 
   const chartData = useMemo(
     () => view === 'chart' && ranged.sessions.length >= 2 ? buildChartData(ranged.sessions, stats, chartMode) : null,
     [view, ranged.sessions, stats, chartMode],
   )
+
+  function renderResults() {
+    if (history.status === 'failed') {
+      return <Button variant="outline" onClick={history.retry}>Retry loading history</Button>
+    }
+    if (emptyRange) {
+      return <p className="py-12 text-center text-xs text-muted-foreground tracking-normal">NO SESSIONS</p>
+    }
+    if (view === 'table') {
+      return history.status === 'loading'
+        ? <LeaderboardSkeleton />
+        : <LeaderboardTable groupId={groupId} stats={stats} sort={sort} onSort={setSort} />
+    }
+
+    // Mount the dynamic component while the data loads to avoid a waterfall.
+    return (
+      <div className="surface">
+        <div className="flex justify-end px-2 mb-4">
+          <ValueUnitControl value={chartMode} onValueChange={setChartMode} />
+        </div>
+        {history.status === 'ready' && !chartData ? (
+          <p className="text-muted-foreground text-xs tracking-normal px-2">
+            NEED AT LEAST 2 SESSIONS TO SHOW CHART.
+          </p>
+        ) : (
+          <LeaderboardChart
+            key={`${start ?? ''}:${end ?? ''}:${hideLowActivity}`}
+            data={chartData}
+            players={stats.map(stat => stat.player)}
+            mode={chartMode}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <>
@@ -129,38 +153,7 @@ function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
         </Label>
       </div>
 
-      {needHistory && (failed
-        ? <Button variant="outline" onClick={() => setFailed(false)}>Retry loading history</Button>
-        : view === 'table' && <LeaderboardSkeleton />)}
-      {emptyRange && (
-        <p className="py-12 text-center text-xs text-muted-foreground tracking-normal">
-          NO SESSIONS
-        </p>
-      )}
-      {!needHistory && !emptyRange && view === 'table' && (
-        <LeaderboardTable groupId={groupId} stats={stats} sort={sort} onSort={setSort} />
-      )}
-      {!(needHistory && failed) && !emptyRange && view === 'chart' && (
-        <div className="surface">
-          <div className="flex justify-end px-2 mb-4">
-            <ValueUnitControl value={chartMode} onValueChange={setChartMode} />
-          </div>
-          {/* Mount the dynamic boundary as soon as Chart opens so the
-              module and net history can resolve in the same render cycle. */}
-          {chartData === null && !needHistory ? (
-            <p className="text-muted-foreground text-xs tracking-normal px-2">
-              NEED AT LEAST 2 SESSIONS TO SHOW CHART.
-            </p>
-          ) : (
-            <LeaderboardChart
-              key={`${start ?? ''}:${end ?? ''}:${hideLowActivity}`}
-              data={chartData}
-              players={stats.map(stat => stat.player)}
-              mode={chartMode}
-            />
-          )}
-        </div>
-      )}
+      {renderResults()}
     </>
   )
 }

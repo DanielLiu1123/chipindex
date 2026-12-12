@@ -6,7 +6,7 @@ import { GENERIC_ERROR_MESSAGE } from './error-message'
 import type {
   BatchBuyInCommand,
   BatchBuyInResponse,
-  LiveSnapshot,
+  LeaderboardData,
   CashOutParticipantCommand,
   GroupPlayerCommand,
   ImportSessionCommand,
@@ -16,7 +16,7 @@ import type {
   StartSessionCommand,
   UpdateSessionCommand,
 } from './contracts'
-import type { Group, GroupPlayer, Player, LeaderboardSessionRow } from '@/lib/domain-types'
+import type { Group, GroupPlayer, Player, LiveSnapshot } from '@/lib/domain-types'
 
 export class ApiClientError extends Error {
   status: number
@@ -32,11 +32,12 @@ export class ApiClientError extends Error {
   }
 }
 
-async function request<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T = unknown>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
       method,
+      ...(signal && { signal }),
       ...(body !== undefined
         ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         : {}),
@@ -68,8 +69,8 @@ export const login = (password: string) =>
 
 export const logout = () => request<{ ok: true }>('DELETE', '/api/auth')
 
-export const leaderboardHistory = (groupId: string) =>
-  request<LeaderboardSessionRow[]>('GET', `/api/groups/${groupId}/leaderboard`)
+export const leaderboardHistory = (groupId: string, signal: AbortSignal) =>
+  request<LeaderboardData>('GET', `/api/groups/${groupId}/leaderboard`, undefined, signal)
 
 export const listGroups = () => request<Group[]>('GET', '/api/groups')
 

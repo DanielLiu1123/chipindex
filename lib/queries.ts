@@ -5,10 +5,11 @@ import { db } from './db'
 import { buyinSum, netChips } from './settlement'
 import { MAX_SESSION_PAGE_SIZE } from './session-pagination'
 import { groupByPlayer } from './session-results'
-import type { PlayerStats } from './stats'
+import { rankPlayers, type PlayerStats } from './stats'
+import type { LeaderboardData } from './contracts'
 import type {
   Group, GroupPlayer, Player, SessionStatus, SessionPageData, PlayerDetail,
-  PlayerHistoryEntry, LiveSessionData, LiveBuyIn, SessionForEdit, EditParticipant,
+  PlayerHistoryEntry, LiveSessionData, LiveSnapshot, SessionForEdit, EditParticipant,
   SessionDetail, SessionsPage, SessionRow, LeaderboardSessionRow,
 } from './domain-types'
 
@@ -136,10 +137,13 @@ export async function getStandings(groupId: string): Promise<PlayerStats[]> {
   const rows = await fetchAllResultRows((from, to) => db.from('chipindex_standings')
     .select('id, name, created_at, updated_at, deleted_at, total_chips, total_yuan, sessions_played, wins, pog_count')
     .eq('group_id', groupId).order('created_at').order('id').range(from, to))
-  return rows.map(({ total_chips, total_yuan, sessions_played, wins, pog_count, ...player }) => ({
-    player, total_chips, total_yuan: Math.round(total_yuan * 100) / 100,
-    sessions_played, wins, pog_count, win_rate: sessions_played ? wins / sessions_played : 0,
-  }))
+  return rankPlayers(rows.map(({ total_chips, total_yuan, sessions_played, wins, pog_count, ...player }) =>
+    ({ player, total_chips, total_yuan, sessions_played, wins, pog_count })))
+}
+
+export async function getLeaderboardData(groupId: string): Promise<LeaderboardData> {
+  const [standings, sessions] = await Promise.all([getStandings(groupId), getLeaderboardHistory(groupId)])
+  return { standings, sessions }
 }
 
 export async function getLeaderboardHistory(groupId: string): Promise<LeaderboardSessionRow[]> {
@@ -226,17 +230,9 @@ function sessionStatus(value: string): SessionStatus {
   throw new Error(`Unknown session status: ${value}`)
 }
 
-interface SessionAggregateSource {
-  session: Omit<SessionDetail, 'session_entries'> & {
-    created_at: string
-    buy_in_unit: number | null
-  }
-  participants: Array<{ id: string; player_id: string; final_chips: number | null; settled_at: string | null; created_at: string }>
-  buy_ins: LiveBuyIn[]
-  names: Map<string, string>
-}
+type SessionAggregateSource = NonNullable<Awaited<ReturnType<typeof loadSessionAggregate>>>
 
-async function loadSessionAggregate(groupId: string, id: string): Promise<SessionAggregateSource | null> {
+async function loadSessionAggregate(groupId: string, id: string) {
   const { data, error } = await db.from('chipindex_snapshot')
     .select('id, created_at, date, description, exchange_rate, buy_in_unit, started_at, ended_at, status, participants, buy_ins')
     .eq('group_id', groupId).eq('id', id).maybeSingle()
@@ -311,25 +307,21 @@ function liveSessionFromAggregate(source: SessionAggregateSource): LiveSessionDa
   }
 }
 
+function openSnapshot(source: SessionAggregateSource): LiveSnapshot {
+  return { status: 'OPEN', events: sessionEventLog(source), session: liveSessionFromAggregate(source) }
+}
+
 export async function getSessionPageData(groupId: string, id: string): Promise<SessionPageData | null> {
   const source = await loadSessionAggregate(groupId, id)
   if (!source) return null
-  const events = sessionEventLog(source)
   return source.session.status === 'OPEN'
-    ? { status: 'OPEN', events, session: liveSessionFromAggregate(source) }
-    : { status: 'SETTLED', events, session: sessionDetailFromAggregate(source) }
+    ? openSnapshot(source)
+    : { status: 'SETTLED', events: sessionEventLog(source), session: sessionDetailFromAggregate(source) }
 }
 
-// A failed snapshot read must not turn a committed command into a failed write.
-// The client falls back to refresh for missing, stale or settled sessions.
-export async function getOpenSnapshot(groupId: string, id: string) {
-  try {
-    const page = await getSessionPageData(groupId, id)
-    return page?.status === 'OPEN' ? page : null
-  } catch (error) {
-    console.error('Failed to load post-command session snapshot', error)
-    return null
-  }
+export async function getOpenSnapshot(groupId: string, id: string): Promise<LiveSnapshot | null> {
+  const source = await loadSessionAggregate(groupId, id)
+  return source?.session.status === 'OPEN' ? openSnapshot(source) : null
 }
 
 export async function getPlayerDetail(groupId: string, id: string): Promise<PlayerDetail | null> {

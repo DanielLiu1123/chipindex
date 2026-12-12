@@ -5,13 +5,13 @@ import { errorMessage } from '@/lib/error-message'
 import { useRef, useState } from 'react'
 import { ApiClientError } from './client'
 import { MAX_BATCH_PLAYERS, parseBuyInAmount } from './buy-in-policy'
-import type { BatchBuyInCommand, BatchBuyInResponse } from './contracts'
+import type { BatchBuyInCommand } from './contracts'
 import type { SelectablePlayer } from './player-selection'
 
 export type PlayerAction =
   | { kind: 'players'; submit: (ids: string[]) => Promise<void> }
   | { kind: 'draft'; unit: number; submit: (ids: string[], amount: number) => void }
-  | { kind: 'buy-in'; unit: number; record: (command: BatchBuyInCommand) => Promise<BatchBuyInResponse>; onSaved: (command: BatchBuyInCommand, snapshot: BatchBuyInResponse['snapshot']) => void }
+  | { kind: 'buy-in'; unit: number; record: (command: BatchBuyInCommand) => Promise<void> }
 
 // Owns amount validation and submission lifetime. Failed network responses
 // retain request IDs, including when server props refresh.
@@ -49,8 +49,7 @@ export function usePlayerAction(action: PlayerAction, chosen: SelectablePlayer[]
           request = { amount, entries: ids.map(player_id => ({ id: crypto.randomUUID(), player_id })) }
         }
         setAttempt(request)
-        const response = await action.record(request)
-        action.onSaved(request, response?.snapshot)
+        await action.record(request)
       }
       setAttempt(null)
       setValue(initialValue)

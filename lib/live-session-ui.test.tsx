@@ -333,3 +333,28 @@ it('uses a confirmed batch snapshot until the next server render', async () => {
   view.rerender(<LiveSession groupId="g1" session={{ ...session }} allPlayers={[]} />)
   expect(screen.queryByText('4,000')).toBeNull()
 })
+
+it('applies the confirmed snapshot after removing a participant', async () => {
+  vi.mocked(readLiveSnapshot).mockResolvedValueOnce({
+    snapshot: { status: 'OPEN', events: [], session: { ...session, participants: [] } },
+  })
+  mount()
+  click('remove player')
+  click('REMOVE')
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(readLiveSnapshot).toHaveBeenCalledExactlyOnceWith('g1', 's1')
+  expect(screen.queryByText('Alice')).toBeNull()
+  expect(nav.refresh).not.toHaveBeenCalled()
+})
+
+it('refreshes after a mismatched snapshot without replaying the removal', async () => {
+  vi.mocked(readLiveSnapshot).mockResolvedValueOnce({
+    snapshot: { status: 'OPEN', events: [], session: { ...session, id: 's2', participants: [] } },
+  })
+  mount()
+  click('remove player')
+  click('REMOVE')
+  await waitFor(() => expect(nav.refresh).toHaveBeenCalledOnce())
+  expect(removeSessionParticipant).toHaveBeenCalledOnce()
+  expect(screen.getByText('Alice')).toBeTruthy()
+})

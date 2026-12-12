@@ -48,7 +48,6 @@ export default function LiveSession({
     players: allPlayers,
     excludedIds: session.participants.map((player) => player.player_id),
     excludedMessage: 'This player is already in the session.',
-    onCreated: flow.refresh,
   })
 
   function toggleExpand(player_id: string) {

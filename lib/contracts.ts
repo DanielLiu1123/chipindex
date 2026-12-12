@@ -1,3 +1,11 @@
+import type { LeaderboardSessionRow, LiveSnapshot } from './domain-types'
+import type { PlayerStats } from './stats'
+
+export interface LeaderboardData {
+  standings: PlayerStats[]
+  sessions: LeaderboardSessionRow[]
+}
+
 export interface NameCommand {
   name: string
 }
@@ -56,8 +64,6 @@ export interface BuyInCommand {
   player_id: string
   amount: number
 }
-
-export type LiveSnapshot = Extract<import('./domain-types').SessionPageData, { status: 'OPEN' }>
 
 export interface BatchBuyInResponse {
   count: number

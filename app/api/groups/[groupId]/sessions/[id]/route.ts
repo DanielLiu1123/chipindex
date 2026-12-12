@@ -1,4 +1,4 @@
-import { getSessionPageData } from '@/lib/queries'
+import { getOpenSnapshot } from '@/lib/queries'
 import { withAuth } from '@/lib/http'
 import { updateSession, softDeleteSession } from '@/lib/session-mutations'
 import { parseUpdateSessionCommand, readCommand } from '@/lib/commands'
@@ -7,8 +7,8 @@ type Ctx = { params: Promise<{ groupId: string; id: string }> }
 
 export const GET = withAuth(async (_req, { params }: Ctx) => {
   const { groupId, id } = await params
-  const page = await getSessionPageData(groupId, id)
-  return Response.json({ snapshot: page?.status === 'OPEN' ? page : null }, {
+  const snapshot = await getOpenSnapshot(groupId, id)
+  return Response.json({ snapshot }, {
     headers: { 'Cache-Control': 'private, no-store' },
   })
 })

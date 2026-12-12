@@ -94,9 +94,6 @@ const sessions = [
       {
         player_id: 'Alice',
         chips: 4000,
-        final_chips: 6000,
-        total_buyin: 2000,
-        buy_in_count: 1,
       },
     ],
   },
@@ -109,9 +106,6 @@ const sessions = [
       {
         player_id: 'Alice',
         chips: 400,
-        final_chips: 2400,
-        total_buyin: 2000,
-        buy_in_count: 1,
       },
     ],
   },
@@ -124,9 +118,6 @@ const sessions = [
       {
         player_id: 'Alice',
         chips: -100,
-        final_chips: 1900,
-        total_buyin: 2000,
-        buy_in_count: 1,
       },
     ],
   },
@@ -139,9 +130,6 @@ const sessions = [
       {
         player_id: 'Bob',
         chips: 8000,
-        final_chips: 10000,
-        total_buyin: 2000,
-        buy_in_count: 1,
       },
     ],
   },
@@ -151,7 +139,7 @@ const standings = computeLeaderboardStats(players, sessions)
 it('fetches history only on demand, retries failures and reuses the result', async () => {
   const load = vi.spyOn(client, 'leaderboardHistory')
     .mockRejectedValueOnce(new Error('Unavailable'))
-    .mockResolvedValue(sessions)
+    .mockResolvedValue({ standings, sessions })
   render(<LeaderboardView groupId="g1" standings={standings} />)
   expect(screen.getByRole('link', { name: 'Alice' })).toBeTruthy()
   expect(load).not.toHaveBeenCalled()
@@ -174,7 +162,7 @@ it('defers chart data until Chart opens and reuses player totals when sorting or
   await screen.findByTestId('leaderboard-chart')
   fireEvent.click(screen.getByRole('radio', { name: 'CHIPS' }))
   expect(series).toHaveBeenCalledTimes(2)
-  expect(totals).toHaveBeenCalledTimes(1)
+  expect(totals).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('radio', { name: 'Table' }))
   expect(screen.getByRole('button', { name: 'CNY ↑' })).toBeTruthy()
   expect(series).toHaveBeenCalledTimes(2)
@@ -420,4 +408,16 @@ it('resets hidden sorting after resize and keeps CNY when expanded again', () =>
   } finally {
     globalThis.ResizeObserver = OriginalObserver
   }
+})
+
+it('shares an in-flight history request and picks up members added since initial render', async () => {
+  const load = vi.spyOn(client, 'leaderboardHistory').mockResolvedValue({ standings, sessions })
+  render(<LeaderboardView groupId="g1" standings={standings.filter(row => row.player.id !== 'Bob')} />)
+  expect(screen.queryByRole('link', { name: 'Bob' })).toBeNull()
+  for (const name of ['Chart', 'Table', 'Chart']) fireEvent.click(screen.getByRole('radio', { name }))
+  const chart = await screen.findByTestId('leaderboard-chart')
+  expect(JSON.parse(chart.textContent!).data.at(-1).Bob).toBe(200)
+  expect(load).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('radio', { name: 'Table' }))
+  expect(screen.getByRole('link', { name: 'Bob' })).toBeTruthy()
 })

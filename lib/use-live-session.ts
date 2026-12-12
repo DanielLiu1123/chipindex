@@ -14,8 +14,8 @@ import {
 } from './client'
 import { errorMessage } from './error-message'
 import { activeFinalEntries } from './live-session'
-import type { LiveParticipant, LiveSessionData } from './domain-types'
-import type { BatchBuyInCommand, BatchBuyInResponse, LiveSnapshot } from './contracts'
+import type { LiveParticipant, LiveSessionData, LiveSnapshot } from './domain-types'
+import type { BatchBuyInCommand } from './contracts'
 
 type Panel =
   | { kind: 'none' | 'buy-in' | 'add-players' | 'rate' }
@@ -140,7 +140,6 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
     error,
     receipt,
     close,
-    refresh,
     openRate: () => open({ kind: 'rate' }),
     confirmRate: (exchangeRate: number) => {
       if (panel.kind !== 'rate') return
@@ -168,7 +167,7 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
         () => undoSessionParticipantCashOut(groupId, session.id, id),
         finish,
       ),
-    buyInSaved: (command: BatchBuyInCommand, data: BatchBuyInResponse['snapshot']) => {
+    buyInSaved: (command: BatchBuyInCommand, data: LiveSnapshot | null) => {
       if (panel.kind === 'buy-in') setReceipt(command)
       applySnapshot(data)
     },
