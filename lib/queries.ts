@@ -94,17 +94,19 @@ export const getPlayers = cache(async (groupId: string): Promise<Player[]> => {
 
 // Session pickers share group-local activity ordering. Imported sessions fall
 // back to their recorded date; other player lists keep their existing order.
-export async function getPlayersWithActivity(groupId: string): Promise<Player[]> {
+export async function getPlayersWithActivity(groupId: string, excludeSessionId?: string): Promise<Player[]> {
   const [members, history] = await Promise.all([
     getGroupPlayers(groupId),
-    fetchAllResultRows<{ player_id: string; session: { date: string; started_at: string | null } }>((from, to) => db
-      .from('session_participant')
-      .select('player_id, session!inner(date, started_at)')
-      .eq('session.group_id', groupId)
-      .is('session.deleted_at', null)
-      .is('deleted_at', null)
-      .order('id', { ascending: true })
-      .range(from, to)),
+    fetchAllResultRows<{ player_id: string; session: { date: string; started_at: string | null } }>((from, to) => {
+      const query = db.from('session_participant')
+        .select('player_id, session!inner(date, started_at)')
+        .eq('session.group_id', groupId)
+        .is('session.deleted_at', null)
+        .is('deleted_at', null)
+      // The live picker reuses this directory after a participant is removed.
+      if (excludeSessionId) query.neq('session_id', excludeSessionId)
+      return query.order('id', { ascending: true }).range(from, to)
+    }),
   ])
   const activity = new Map<string, { latest_started_at: string | null; latest_import_date: string | null }>()
   for (const row of history) {

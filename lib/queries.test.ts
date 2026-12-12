@@ -8,6 +8,7 @@ const dbMocks = vi.hoisted(() => ({
     select: ReturnType<typeof vi.fn>
     is: ReturnType<typeof vi.fn>
     eq: ReturnType<typeof vi.fn>
+    neq: ReturnType<typeof vi.fn>
     in: ReturnType<typeof vi.fn>
     order: ReturnType<typeof vi.fn>
     range: ReturnType<typeof vi.fn>
@@ -47,6 +48,7 @@ function mockQueryResponses(responses: Record<string, QueryResponder[]>) {
       select: vi.fn(),
       is: vi.fn(),
       eq: vi.fn(),
+      neq: vi.fn(),
       in: vi.fn(),
       order: vi.fn(),
       range: vi.fn(),
@@ -62,6 +64,7 @@ function mockQueryResponses(responses: Record<string, QueryResponder[]>) {
     chain.select.mockReturnValue(chain)
     chain.is.mockReturnValue(chain)
     chain.eq.mockReturnValue(chain)
+    chain.neq.mockReturnValue(chain)
     chain.in.mockReturnValue(chain)
     chain.order.mockReturnValue(chain)
     chain.range.mockReturnValue(chain)
@@ -78,6 +81,13 @@ beforeEach(() => {
 })
 
 describe('live-session player activity ordering', () => {
+  it('excludes the open session from the directory reused after removal', async () => {
+    mockQueryResponses({ group_player: [{ data: [] }], session_participant: [{ data: [] }] })
+    await getPlayersWithActivity('g1', 'live')
+    const history = dbMocks.chains.find(chain => chain.table === 'session_participant')
+    expect(history?.neq).toHaveBeenCalledExactlyOnceWith('session_id', 'live')
+  })
+
   it('puts new group members first and uses the latest participation across all history pages', async () => {
     const ids = ['old', 'active', 'new-old', 'imported', 'new-recent']
     mockQueryResponses({
@@ -97,6 +107,7 @@ describe('live-session player activity ordering', () => {
     const historyQueries = dbMocks.chains.filter(chain => chain.table === 'session_participant')
     expect(historyQueries).toHaveLength(2)
     historyQueries.forEach(query => {
+      expect(query.neq).not.toHaveBeenCalled()
       expect(query.eq).toHaveBeenCalledWith('session.group_id', 'g1')
       expect(query.is).toHaveBeenCalledWith('session.deleted_at', null)
       expect(query.is).toHaveBeenCalledWith('deleted_at', null)

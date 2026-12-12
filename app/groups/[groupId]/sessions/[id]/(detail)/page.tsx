@@ -18,7 +18,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
   const [data, group] = await Promise.all([getSessionPageData(groupId, id), getGroup(groupId)])
   if (!data || !group) notFound()
   if (data.status === 'OPEN') {
-    const players = await getPlayersWithActivity(groupId)
+    const players = await getPlayersWithActivity(groupId, id)
     return <LiveSession groupId={groupId} session={data.session} allPlayers={players} events={data.events} />
   }
 
