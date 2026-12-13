@@ -2,8 +2,8 @@ import { isBuiltin } from 'node:module'
 import { expect, it } from 'vitest'
 import { edges, inspect, modules, resolveLocal } from './graph'
 
-const domain = /^features\/[^/]+\/domain\//
-const browser = /^(features\/[^/]+\/(api|components|forms|hooks)|shared\/hooks)\//
+const domain = /^features\/.+\/domain\//
+const browser = /^(features\/.+\/(api|components|forms|hooks)|shared\/(hooks|ui))\//
 const requiresMarker = (file: string) => file.includes('/server/') || file === 'shared/db/connection.ts'
 const serverImport = (path: string) =>
   isBuiltin(path) || path === 'server-only' || path === 'next/headers' || path === '@supabase/supabase-js'
@@ -60,6 +60,10 @@ it.each([
 it.each([
   ['features/chips/domain/value.ts', 'react'],
   ['features/chips/domain/value.ts', '@/shared/db/connection'],
+  ['features/sessions/history/components/List.tsx', '@/shared/db/connection'],
+  ['features/sessions/live/hooks/use-value.ts', 'next/headers'],
+  ['features/groups/directory/domain/value.ts', 'react'],
+  ['shared/ui/Label.tsx', 'node:fs'],
   ['shared/hooks/use-value.ts', 'fs'],
   ['shared/hooks/use-value.ts', '@/shared/db/connection'],
 ])('detects indirect imports from %s to %s', (root, dependency) => {
