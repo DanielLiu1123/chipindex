@@ -76,7 +76,7 @@ it.each([
   "const load = () => import('./types')",
   'const load = () => import(`./types`)',
 ])('detects module references in %s', source => {
-  const file = 'shared/ui/fixture.ts'
+  const file = join('shared', 'ui', 'fixture.ts')
   expect(violations(file, source)).toEqual([])
   for (const path of ['@/features/groups/types', '../../features/groups/types']) {
     expect(violations(file, source.replace('./types', path))).toEqual([path])
