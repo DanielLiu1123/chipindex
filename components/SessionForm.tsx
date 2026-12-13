@@ -1,5 +1,6 @@
 'use client'
 
+import { newRequestId } from '@/lib/request-id'
 import DeleteIconButton from '@/components/DeleteIconButton'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -23,6 +24,7 @@ interface EntryRow { playerId: string; chips: string }
 
 export default function SessionForm({ groupId, initialPlayers }: { groupId: string; initialPlayers: Player[] }) {
   const router = useRouter()
+  const [requestId] = useState(newRequestId)
   const [date, setDate] = useState('')
   useEffect(() => { setDate(localDate()) }, [])
   const [exchangeRate, setExchangeRate] = useState(String(DEFAULT_EXCHANGE_RATE))
@@ -51,7 +53,8 @@ export default function SessionForm({ groupId, initialPlayers }: { groupId: stri
     }
     busy.current = true; setSubmitting(true)
     try {
-      await importSession(groupId, { status: 'SETTLED', date,
+      await importSession(groupId, {
+        request_id: requestId, status: 'SETTLED', date,
         exchange_rate: exchangeRate ? Number(exchangeRate) : DEFAULT_EXCHANGE_RATE,
         description: description || null,
         entries: rows.map(row => ({ player_id: row.playerId, chips: Number(row.chips) })),

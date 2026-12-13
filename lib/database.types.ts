@@ -145,6 +145,7 @@ export type Database = {
           id: string
           started_at: string | null
           status: string
+          revision: number
           updated_at: string
         }
         Insert: {
@@ -159,6 +160,7 @@ export type Database = {
           id?: string
           started_at?: string | null
           status?: string
+          revision?: number
           updated_at?: string
         }
         Update: {
@@ -173,6 +175,7 @@ export type Database = {
           id?: string
           started_at?: string | null
           status?: string
+          revision?: number
           updated_at?: string
         }
         Relationships: []
@@ -267,8 +270,12 @@ export type Database = {
         }
         Relationships: []
       }
+      chipindex_versioned_snapshot: {
+        Row: ViewRow<'chipindex_snapshot'> & { revision: number }
+        Relationships: []
+      }
       chipindex_snapshot: {
-        Row: Omit<Tables<'session'>, 'updated_at' | 'deleted_at'> & {
+        Row: Omit<Tables<'session'>, 'updated_at' | 'deleted_at' | 'revision'> & {
           participants: (Pick<Tables<'session_participant'>, 'id' | 'player_id' | 'created_at' | 'settled_at' | 'final_chips'> & { name: string | null })[]
           buy_ins: Pick<Tables<'buy_in'>, 'id' | 'player_id' | 'amount' | 'created_at'>[]
         }
@@ -276,7 +283,20 @@ export type Database = {
       }
     }
     Functions: {
-      [_ in never]: never
+      chipindex_create_player: {
+        Args: { g: string; player_name: string }
+        Returns: { player: Tables<'player'>; group_player: Tables<'group_player'> }
+      }
+      chipindex_directory: {
+        Args: { g: string; excluded: string | null }
+        Returns: Array<Tables<'player'> & {
+          recent_activity: { joined_at: string; latest_started_at: string | null; latest_import_date: string | null }
+        }>
+      }
+      chipindex_command: {
+        Args: { g: string; s: string | null; op: string; body: Json; request_id_in: string | null; expected_revision: number | null }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

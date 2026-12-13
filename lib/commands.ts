@@ -38,7 +38,7 @@ function number(value: unknown, field: string): number {
 
 function integer(value: unknown, field: string, minimum?: number): number {
   const parsed = number(value, field)
-  if (!Number.isInteger(parsed) || (minimum !== undefined && parsed < minimum)) {
+  if (!Number.isSafeInteger(parsed) || (minimum !== undefined && parsed < minimum)) {
     invalid(`${field} must be an integer${minimum !== undefined ? ` >= ${minimum}` : ''}`)
   }
   return parsed
@@ -83,6 +83,25 @@ function exchangeRate(value: unknown): number {
   return rate
 }
 
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function requestId(body: JsonObject) {
+  if (body.request_id === undefined) return {}
+  const id = string(body.request_id, 'request_id')
+  if (!UUID_V4.test(id))
+    invalid('request_id must be a UUID v4')
+  return { request_id: id }
+}
+
+function version(body: JsonObject) {
+  return {
+    ...requestId(body),
+    ...(body.expected_revision === undefined ? {} : {
+      expected_revision: integer(body.expected_revision, 'expected_revision', 0),
+    }),
+  }
+}
+
 function sessionMeta(body: JsonObject): SessionMetaCommand {
   return {
     date: date(body.date),
@@ -118,7 +137,7 @@ export function parseGroupPlayerCommand(value: unknown): GroupPlayerCommand {
 
 export function parseCreateSessionCommand(value: unknown): CreateSessionCommand {
   const body = object(value)
-  const meta = sessionMeta(body)
+  const meta = { ...sessionMeta(body), ...requestId(body) }
   if (body.status === 'OPEN') {
     return {
       ...meta,
@@ -174,6 +193,7 @@ export function parseUpdateSessionCommand(value: unknown): UpdateSessionCommand 
     ...(body.participants === undefined ? {} : {
       participants: array(body.participants, 'participants').map(parseEditedParticipant),
     }),
+    ...version(body),
     force: boolean(body.force, 'force'),
   }
 }
@@ -191,7 +211,7 @@ export function parseBatchBuyInCommand(value: unknown): BatchBuyInCommand {
   const entries = array(body.entries, 'entries').map((value, index) => {
     const entry = object(value, `entries[${index}]`)
     const id = string(entry.id, `entries[${index}].id`)
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) invalid('id must be a UUID v4')
+    if (!UUID_V4.test(id)) invalid('id must be a UUID v4')
     return { id: id.toLowerCase(), player_id: string(entry.player_id, `entries[${index}].player_id`) }
   })
   if (entries.length === 0 || entries.length > MAX_BATCH_PLAYERS) invalid(`Select between 1 and ${MAX_BATCH_PLAYERS} participants`)
@@ -222,6 +242,7 @@ export function parseSettleSessionCommand(value: unknown): SettleSessionCommand 
   const body = object(value)
   return {
     finals: array(body.finals, 'finals').map(parseFinalEntry),
+    ...version(body),
     force: boolean(body.force, 'force'),
   }
 }

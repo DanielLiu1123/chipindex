@@ -16,7 +16,7 @@ const dbMocks = vi.hoisted(() => ({
 
 vi.mock('./db', () => ({ db: { from: dbMocks.from } }))
 
-import { createGroupPlayer, createPlayer, deleteGroupPlayer, renamePlayer } from './group-mutations'
+import { createGroupPlayer, deleteGroupPlayer, renamePlayer } from './group-mutations'
 
 type QueryResponse = { data: unknown; error: { message: string } | null }
 type QueryChain = (typeof dbMocks.chains)[number]
@@ -60,40 +60,6 @@ beforeEach(() => {
 })
 
 describe('group_player lifecycle', () => {
-  it('creates a player and membership without redundantly re-reading the new player', async () => {
-    mockQueryResponses({
-      group: [{ data: { id: 'g1' }, error: null }],
-      player: [{ data: { id: 'p1', name: 'Alice' }, error: null }],
-      group_player: [{ data: { id: 'gp1', group_id: 'g1', player_id: 'p1' }, error: null }],
-    })
-
-    await expect(createPlayer('Alice', 'g1')).resolves.toMatchObject({
-      player: { id: 'p1' },
-      group_player: { id: 'gp1' },
-    })
-    expect(dbMocks.chains.filter(query => query.table === 'player')).toHaveLength(1)
-  })
-
-  it('soft deletes a newly created player when membership creation fails', async () => {
-    mockQueryResponses({
-      group: [{ data: { id: 'g1' }, error: null }],
-      player: [
-        { data: { id: 'p1', name: 'Alice' }, error: null },
-        { data: null, error: null },
-      ],
-      group_player: [{ data: null, error: { message: 'membership insert failed' } }],
-    })
-
-    await expect(createPlayer('Alice', 'g1')).rejects.toMatchObject({
-      message: 'Database operation failed',
-      cause: { message: 'membership insert failed' },
-    })
-    const cleanup = dbMocks.chains.filter(query => query.table === 'player')[1]
-    const payload = cleanup.update.mock.calls[0][0]
-    expect(payload.deleted_at).toBe(payload.updated_at)
-    expect(cleanup.eq).toHaveBeenCalledWith('id', 'p1')
-  })
-
   it('creates a new group_player row', async () => {
     mockQueryResponses({
       group: [{ data: { id: 'g1' }, error: null }],

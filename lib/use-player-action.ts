@@ -1,5 +1,6 @@
 'use client'
 
+import { newRequestId } from '@/lib/request-id'
 import { errorMessage } from '@/lib/error-message'
 
 import { useRef, useState } from 'react'
@@ -46,7 +47,7 @@ export function usePlayerAction(action: PlayerAction, chosen: SelectablePlayer[]
         let request = attempt
         if (!request) {
           if (amount === null) return false
-          request = { amount, entries: ids.map(player_id => ({ id: crypto.randomUUID(), player_id })) }
+          request = { amount, entries: ids.map(player_id => ({ id: newRequestId(), player_id })) }
         }
         setAttempt(request)
         await action.record(request)

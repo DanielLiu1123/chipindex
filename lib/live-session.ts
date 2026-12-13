@@ -1,3 +1,4 @@
+import { checkConservation } from './settlement'
 import type { LiveParticipant } from './domain-types'
 export type FinalChipDrafts = Readonly<Record<string, string>>
 
@@ -49,7 +50,7 @@ export function summarizeLiveSession(
     pot,
     cashedOutTotal,
     totalFinal,
-    settleDiff: totalFinal - pot,
+    settleDiff: checkConservation(pot, totalFinal).diff,
     allFinalsFilled,
   }
 }

@@ -96,33 +96,9 @@ export const getPlayers = cache(async (groupId: string): Promise<Player[]> => {
 // Session pickers share group-local activity ordering. Imported sessions fall
 // back to their recorded date; other player lists keep their existing order.
 export async function getPlayersWithActivity(groupId: string, excludeSessionId?: string): Promise<Player[]> {
-  const [members, history] = await Promise.all([
-    getGroupPlayers(groupId),
-    fetchAllResultRows<{ player_id: string; session: { date: string; started_at: string | null } }>((from, to) => {
-      const query = db.from('session_participant')
-        .select('player_id, session!inner(date, started_at)')
-        .eq('session.group_id', groupId)
-        .is('session.deleted_at', null)
-        .is('deleted_at', null)
-      // The live picker reuses this directory after a participant is removed.
-      if (excludeSessionId) query.neq('session_id', excludeSessionId)
-      return query.order('id', { ascending: true }).range(from, to)
-    }),
-  ])
-  const activity = new Map<string, { latest_started_at: string | null; latest_import_date: string | null }>()
-  for (const row of history) {
-    const current = activity.get(row.player_id) ?? { latest_started_at: null, latest_import_date: null }
-    if (row.session.started_at) {
-      if (!current.latest_started_at || Date.parse(row.session.started_at) > Date.parse(current.latest_started_at)) current.latest_started_at = row.session.started_at
-    } else if (!current.latest_import_date || row.session.date > current.latest_import_date) current.latest_import_date = row.session.date
-    activity.set(row.player_id, current)
-  }
-  // Return facts, not a server-timezone-dependent ordering. The directory sorts
-  // mixed instants and imported calendar dates after browser hydration.
-  return members.map(row => ({ ...row.player, recent_activity: {
-    ...(activity.get(row.player.id) ?? { latest_started_at: null, latest_import_date: null }),
-    joined_at: row.group_player.created_at,
-  } }))
+  const { data, error } = await db.rpc('chipindex_directory', { g: groupId, excluded: excludeSessionId ?? null })
+  if (error) throw error
+  return data ?? []
 }
 
 export async function getAllPlayers(): Promise<Player[]> {
@@ -233,8 +209,8 @@ function sessionStatus(value: string): SessionStatus {
 type SessionAggregateSource = NonNullable<Awaited<ReturnType<typeof loadSessionAggregate>>>
 
 async function loadSessionAggregate(groupId: string, id: string) {
-  const { data, error } = await db.from('chipindex_snapshot')
-    .select('id, created_at, date, description, exchange_rate, buy_in_unit, started_at, ended_at, status, participants, buy_ins')
+  const { data, error } = await db.from('chipindex_versioned_snapshot')
+    .select('id, created_at, date, description, exchange_rate, buy_in_unit, started_at, ended_at, status, revision, participants, buy_ins')
     .eq('group_id', groupId).eq('id', id).maybeSingle()
   throwIfQueryError(error)
   if (!data) return null

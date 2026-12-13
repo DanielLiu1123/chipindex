@@ -1,5 +1,6 @@
 'use client'
 
+import { newRequestId } from '@/lib/request-id'
 import { ChevronRight, Plus } from 'lucide-react'
 import styles from './EditSessionForm.module.css'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -24,7 +25,7 @@ import ChipValue from '@/components/ChipValue'
 import { usePlayerDirectory } from '@/lib/use-player-directory'
 import type { Player } from '@/lib/domain-types'
 import { ApiClientError, updateSession } from '@/lib/client'
-import { buyinSum, netChips } from '@/lib/settlement'
+import { buyinSum, checkConservation, netChips } from '@/lib/settlement'
 
 interface BuyInRow { key: string; id?: string; original_created_at?: string; amount: string; created_at: string }
 interface ParticipantRow {
@@ -50,6 +51,8 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
   initialPlayers: Player[]
 }) {
   const router = useRouter()
+  const [requestId] = useState(newRequestId)
+  const [revision] = useState(session.revision)
   const [date, setDate] = useState(session.date ?? '')
   const [exchangeRate, setExchangeRate] = useState(session.exchange_rate ? String(session.exchange_rate) : '')
   const [description, setDescription] = useState(session.description ?? '')
@@ -67,7 +70,7 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [saveError, setSaveError] = useState<{ diff: number } | null>(null)
+  const [saveError, setSaveError] = useState<{ diff: number; rows: ParticipantRow[] } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<ParticipantRow | null>(null)
   const defaultEventTime = toDateTimeLocal(session.ended_at ?? new Date().toISOString())
 
@@ -95,13 +98,12 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
 
   const totalBuyin = rows.reduce((s, r) => s + buyinTotal(r), 0)
   const totalFinal = rows.reduce((s, r) => s + (Number(r.final) || 0), 0)
-  const diff = totalFinal - totalBuyin
+  const { diff } = checkConservation(totalBuyin, totalFinal)
   const unit = BUY_IN_UNIT
 
   async function save(force: boolean) {
     if (saveBusy.current) return
     setError('')
-    setSaveError(null)
     if (rows.length === 0) { setError('Add at least one player.'); return }
     if (rows.some(row => !row.final.trim() || !Number.isSafeInteger(Number(row.final)) || Number(row.final) < 0)) {
       setError('Enter final chips for every player.'); return
@@ -120,6 +122,8 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
       }))
 
       await updateSession(groupId, sessionId, {
+        request_id: requestId,
+        expected_revision: revision,
         date,
         exchange_rate: exchangeRate ? Number(exchangeRate) : DEFAULT_EXCHANGE_RATE,
         description: description || null,
@@ -130,7 +134,7 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
       router.refresh()
     } catch (err) {
       if (err instanceof ApiClientError && err.payload.code === 'unbalanced' && typeof err.payload.diff === 'number') {
-        setSaveError({ diff: Number(err.payload.diff) })
+        setSaveError({ diff: err.payload.diff, rows })
       } else {
         setError(errorMessage(err))
       }
@@ -208,7 +212,7 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
                               label={`remove buy-in ${i + 1} for ${row.name}`} />
                           </div>
                         ))}
-                        <Button variant="outline" disabled={submitting} type="button" onClick={() => updateRow(row.playerId, { buyins: [...row.buyins, { key: crypto.randomUUID(), amount: String(unit), created_at: defaultEventTime }] })}
+                        <Button variant="outline" disabled={submitting} type="button" onClick={() => updateRow(row.playerId, { buyins: [...row.buyins, { key: newRequestId(), amount: String(unit), created_at: defaultEventTime }] })}
                           className="mt-2 h-8 w-fit text-xs"><Plus className="size-3.5" aria-hidden="true" /> ADD</Button>
                       </div>
                     </div>
@@ -231,7 +235,7 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
         </div>
 
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        {saveError && (
+        {saveError?.rows === rows && (
           <div className="text-xs text-amber-700 dark:text-amber-400">
             Not balanced — diff {saveError.diff > 0 ? '+' : ''}{saveError.diff.toLocaleString()}.
             Double-check buy-ins and final chips; if correct, you can force save (this session will keep an unbalanced record).
@@ -240,7 +244,7 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
           </div>
         )}
 
-        <Button variant="default" type="button" onClick={() => save(false)} disabled={submitting}
+        <Button variant="default" type="button" onClick={() => save(false)} disabled={submitting || saveError?.rows === rows}
           >
           {submitting ? 'SAVING...' : 'SAVE CHANGES'}
         </Button>

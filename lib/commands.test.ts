@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { newRequestId } from './request-id'
 import { parseBuyInCommand, parseCashOutParticipantCommand, parseCreateSessionCommand, parseUpdateSessionCommand, readCommand } from './commands'
 
 describe('parseCreateSessionCommand', () => {
@@ -120,3 +121,20 @@ it('rejects empty edits and malformed participant payloads', () => {
     expect(() => parseUpdateSessionCommand(body)).toThrow()
   }
 })
+
+it('generates accepted v4 request IDs on LAN origins without randomUUID', () => {
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+  try {
+    const request_id = newRequestId()
+    expect(parseUpdateSessionCommand({ request_id, exchange_rate: 40 }).request_id).toBe(request_id)
+    expect(newRequestId()).not.toBe(request_id)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each([{ request_id: 'bad' }, { expected_revision: -1 }, { expected_revision: 2 ** 53 }])(
+  'rejects invalid retry metadata %o', fields => {
+    expect(() => parseUpdateSessionCommand({ ...fields, exchange_rate: 40 })).toThrow()
+  },
+)
