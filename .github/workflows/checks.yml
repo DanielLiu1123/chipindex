@@ -17,3 +17,36 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SHARED_PASSWORD: local-playwright-only
+      E2E_RUN_ID: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3.2.0
+        with:
+          version: 2.75.0
+      - name: Start a disposable Supabase instance with the repository migrations
+        run: |
+          supabase init
+          supabase start -x studio,logflare,vector,imgproxy,realtime,storage-api,edge-runtime,supavisor,postgres-meta,inbucket > /dev/null
+          supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          source "$RUNNER_TEMP/supabase.env"
+          echo "SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c 'grant select, insert, update on all tables in schema public to anon'
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Run browser and HTTP scenarios
+        run: |
+          npm start -- --hostname 127.0.0.1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:3000/login -o /dev/null
+          npm run test:e2e

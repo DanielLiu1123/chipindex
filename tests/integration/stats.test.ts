@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { computeLeaderboardStats, filterLowActivityPlayers } from '@/features/leaderboard/stats'
-import { computePlayerHistory } from '@/features/players/history'
-import type { LeaderboardSessionRow, PlayerStats } from '@/features/leaderboard/types'
-import type { PlayerDetail, PlayerHistoryEntry } from '@/features/players/types'
-import type { GroupPlayer, Player } from '@/features/groups/types'
+import { computeLeaderboardStats, filterLowActivityPlayers } from '@/features/leaderboard/domain/stats'
+import { computePlayerHistory } from '@/features/players/domain/history'
+import type { LeaderboardSessionRow, PlayerStats } from '@/features/leaderboard/domain/types'
+import type { PlayerDetail, PlayerHistoryEntry } from '@/features/players/domain/types'
+import type { GroupPlayer, Player } from '@/features/groups/domain/types'
 
 const players: Player[] = [
   { id: 'alice', name: 'Alice', created_at: '2026-01-01', updated_at: '2026-01-01', deleted_at: null },

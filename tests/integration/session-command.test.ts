@@ -1,12 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { startSession, importSession, updateSession, softDeleteSession } from '@/features/sessions/session-mutations'
-import { settleSession, removeParticipant, cashOutParticipant, undoParticipantCashOut, revokeBuyin } from '@/features/sessions/live/live-session-mutations'
-import { addBatchBuyin, addBatchParticipants, addBuyin, addParticipant } from '@/features/sessions/buy-ins/buy-in-mutations'
-import { createPlayer } from '@/features/groups/group-mutations'
-import { getPlayersWithActivity } from '@/features/groups/queries'
-import { orderPlayersByRecentParticipation } from '@/features/groups/directory/player-activity'
+import { startSession, importSession, updateSession, softDeleteSession } from '@/features/sessions/server/mutations'
+import { settleSession, removeParticipant, cashOutParticipant, undoParticipantCashOut, revokeBuyin } from '@/features/sessions/live/server/mutations'
+import { addBatchBuyin, addBatchParticipants, addBuyin, addParticipant } from '@/features/sessions/buy-ins/server/mutations'
+import { createPlayer } from '@/features/groups/server/mutations'
+import { getPlayersWithActivity } from '@/features/groups/server/queries'
+import { orderPlayersByRecentParticipation } from '@/features/groups/directory/activity'
 
 // Exercise the actual migrations and application adapters. Replace only the HTTP transport.
 const transport = vi.hoisted(() => ({ rpc: vi.fn() }))

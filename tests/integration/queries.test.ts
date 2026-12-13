@@ -22,10 +22,10 @@ vi.mock('@/shared/db/connection', () => ({
   db: { from: dbMocks.from },
 }))
 
-import { getAllPlayers, getGroupPlayers } from '@/features/groups/queries'
-import { getStandings, getLeaderboardData } from '@/features/leaderboard/queries'
-import { getPlayerDetail } from '@/features/players/queries'
-import { getSessionForEdit, getSessionPageData, getOpenSnapshot, getSessionsPage } from '@/features/sessions/queries'
+import { getAllPlayers, getGroupPlayers } from '@/features/groups/server/queries'
+import { getStandings, getLeaderboardData } from '@/features/leaderboard/server/queries'
+import { getPlayerDetail } from '@/features/players/server/queries'
+import { getSessionForEdit, getSessionPageData, getOpenSnapshot, getSessionsPage } from '@/features/sessions/server/queries'
 
 type QueryResponse = { data: unknown; error?: unknown; count?: number | null }
 type QueryChain = (typeof dbMocks.chains)[number]

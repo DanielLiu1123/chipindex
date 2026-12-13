@@ -7,8 +7,8 @@ import {
   cashOutSessionParticipant,
   startSession,
   undoSessionParticipantCashOut,
-} from '@/features/sessions/client'
-import { createPlayerInGroup } from '@/features/groups/client'
+} from '@/features/sessions/api/client'
+import { createPlayerInGroup } from '@/features/groups/api/client'
 
 afterEach(() => {
   vi.unstubAllGlobals()
