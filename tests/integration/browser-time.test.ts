@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { pogPlayerIds } from '@/features/chips/session-rules'
+import { pogPlayerIds } from '@/features/chips/domain/rules'
 
 // A fresh process gives each browser-zone simulation its own Date and Intl.
 function inZone(zone: string, code: string) {
-  const timePath = fileURLToPath(new URL('../../shared/time/browser-time.ts', import.meta.url))
-  const activityPath = fileURLToPath(new URL('../../features/groups/directory/player-activity.ts', import.meta.url))
+  const timePath = fileURLToPath(new URL('../../src/shared/utils/browser-time.ts', import.meta.url))
+  const activityPath = fileURLToPath(new URL('../../src/features/groups/directory/activity.ts', import.meta.url))
   return JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '-e', `const time = require(${JSON.stringify(timePath)}); const activity = require(${JSON.stringify(activityPath)}); console.log(JSON.stringify(${code}));`], { env: { ...process.env, TZ: zone }, encoding: 'utf8' }))
 }
 describe('browser timezone policy', () => {

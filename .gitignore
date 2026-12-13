@@ -467,3 +467,7 @@ dist/
 .env*
 
 .claude/
+
+# Playwright
+/playwright-report/
+/test-results/

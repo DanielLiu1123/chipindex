@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 const auth = vi.hoisted(() => ({ isAuthenticated: vi.fn() }))
-vi.mock('@/features/auth/auth', () => auth)
-import { parseBuyInCommand } from '@/features/sessions/commands'
+vi.mock('@/features/auth/server/auth', () => auth)
+import { parseBuyInCommand } from '@/features/sessions/contracts/schemas'
 import { readCommand } from '@/shared/http/input'
-import { withAuth } from '@/features/auth/with-auth'
+import { withAuth } from '@/features/auth/server/with-auth'
 import { withErrorHandling } from '@/shared/http/handler'
 
 describe('withErrorHandling', () => {
@@ -37,7 +37,7 @@ it('logs unexpected failures and returns a safe message with a request ID', asyn
 })
 
 it('maps semantic domain errors to HTTP without losing conservation details', async () => {
-  const { DomainError } = await import('@/shared/domain-error')
+  const { DomainError } = await import('@/shared/errors/domain-error')
   const response = await withErrorHandling(async () => {
     throw new DomainError('unbalanced', 'unbalanced', { diff: -100, total_buyin: 200, total_final: 100 })
   })(new Request('http://localhost/test'), undefined)

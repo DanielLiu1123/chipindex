@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import SessionEntriesTable from '@/features/sessions/history/SessionEntriesTable'
-import PlayerSessionHistoryTable from '@/features/players/PlayerSessionHistoryTable'
+import SessionEntriesTable from '@/features/sessions/history/components/SessionEntriesTable'
+import PlayerSessionHistoryTable from '@/features/players/components/PlayerSessionHistoryTable'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 function viewport(initial: number) {

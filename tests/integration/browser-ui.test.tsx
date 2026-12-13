@@ -10,22 +10,22 @@ import EditSessionForm from '@/features/sessions/forms/EditSessionForm'
 import ImportSessionForm from '@/features/sessions/forms/ImportSessionForm'
 import NewSessionForm from '@/features/sessions/forms/NewSessionForm'
 import BrowserTime from '@/shared/ui/BrowserTime'
-import { computeLeaderboardStats } from '@/features/leaderboard/stats'
-import LeaderboardView from '@/features/leaderboard/LeaderboardView'
-import PlayerNameEditor from '@/features/players/PlayerNameEditor'
-import DeleteSessionButton from '@/features/sessions/history/DeleteSessionButton'
-import type { Player } from '@/features/groups/types'
-import type { SessionForEdit } from '@/features/sessions/types'
-import { localDate, localTime } from '@/shared/time/browser-time'
+import { computeLeaderboardStats } from '@/features/leaderboard/domain/stats'
+import LeaderboardView from '@/features/leaderboard/components/LeaderboardView'
+import PlayerNameEditor from '@/features/players/components/PlayerNameEditor'
+import DeleteSessionButton from '@/features/sessions/history/components/DeleteSessionButton'
+import type { Player } from '@/features/groups/domain/types'
+import type { SessionForEdit } from '@/features/sessions/domain/types'
+import { localDate, localTime } from '@/shared/utils/browser-time'
 
 const client = vi.hoisted(() => ({ updateSession: vi.fn(), importSession: vi.fn(), createPlayerInGroup: vi.fn(),
   startSession: vi.fn(), renamePlayer: vi.fn(), deleteSession: vi.fn(), push: vi.fn(), refresh: vi.fn() }))
-vi.mock('@/features/groups/client', () => ({ createPlayerInGroup: client.createPlayerInGroup, renamePlayer: client.renamePlayer }))
-vi.mock('@/features/sessions/client', () => ({ updateSession: client.updateSession, importSession: client.importSession, startSession: client.startSession, deleteSession: client.deleteSession }))
+vi.mock('@/features/groups/api/client', () => ({ createPlayerInGroup: client.createPlayerInGroup, renamePlayer: client.renamePlayer }))
+vi.mock('@/features/sessions/api/client', () => ({ updateSession: client.updateSession, importSession: client.importSession, startSession: client.startSession, deleteSession: client.deleteSession }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: client.push, refresh: client.refresh }), usePathname: () => '/groups/g1', useSearchParams: () => new URLSearchParams() }))
 vi.mock('next/link', () => ({ default: ({ children, ...props }: { children: ReactNode }) => createElement('a', props, children) }))
 vi.mock('next/image', () => ({ default: () => null }))
-vi.mock('@/features/leaderboard/LeaderboardChart', () => ({ default: () => null }))
+vi.mock('@/features/leaderboard/components/LeaderboardChart', () => ({ default: () => null }))
 
 beforeEach(() => {
   Object.values(client).forEach(mock => mock.mockReset())

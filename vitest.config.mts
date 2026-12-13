@@ -3,10 +3,10 @@ import path from 'node:path'
 
 export default defineConfig({
   resolve: {
-    alias: { '@': path.resolve(import.meta.dirname) },
+    alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
   test: {
-    setupFiles: ['./tests/test-browser-setup.ts'],
-    include: ['{features,shared,tests}/**/*.test.{ts,tsx}'],
+    setupFiles: ['./tests/setup/browser.ts'],
+    include: ['{src,tests}/**/*.test.{ts,tsx}'],
   },
 })
