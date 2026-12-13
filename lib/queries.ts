@@ -2,6 +2,7 @@ import { sessionEventLog } from './session-event-log'
 import { DEFAULT_EXCHANGE_RATE, BUY_IN_UNIT } from './session-rules'
 import { cache } from 'react'
 import { db } from './db'
+import type { ViewRow } from './database.types'
 import { buyinSum, netChips } from './settlement'
 import { MAX_SESSION_PAGE_SIZE } from './session-pagination'
 import { groupByPlayer } from './session-results'
@@ -10,7 +11,7 @@ import type { LeaderboardData } from './contracts'
 import type {
   Group, GroupPlayer, Player, SessionStatus, SessionPageData, PlayerDetail,
   PlayerHistoryEntry, LiveSessionData, LiveSnapshot, SessionForEdit, EditParticipant,
-  SessionDetail, SessionsPage, SessionRow, LeaderboardSessionRow,
+  SessionDetail, SessionsPage, SessionRow,
 } from './domain-types'
 
 const RESULT_PAGE_SIZE = 1000
@@ -139,21 +140,24 @@ export async function getStandings(groupId: string): Promise<PlayerStats[]> {
   const rows = await fetchAllResultRows((from, to) => db.from('chipindex_standings')
     .select('id, name, created_at, updated_at, deleted_at, total_chips, total_yuan, sessions_played, wins, pog_count')
     .eq('group_id', groupId).order('created_at').order('id').range(from, to))
+  return rankStandings(rows)
+}
+
+type StandingRow = ViewRow<'chipindex_history'>['standings'][number]
+
+function rankStandings(rows: StandingRow[]) {
   return rankPlayers(rows.map(({ total_chips, total_yuan, sessions_played, wins, pog_count, ...player }) =>
     ({ player, total_chips, total_yuan, sessions_played, wins, pog_count })))
 }
 
 export async function getLeaderboardData(groupId: string): Promise<LeaderboardData> {
-  const [standings, sessions] = await Promise.all([getStandings(groupId), getLeaderboardHistory(groupId)])
-  return { standings, sessions }
-}
-
-export async function getLeaderboardHistory(groupId: string): Promise<LeaderboardSessionRow[]> {
-  const rows = await fetchAllResultRows((from, to) => db.from('chipindex_sessions')
-    .select('id, date, exchange_rate, ended_at, session_entries')
-    .eq('group_id', groupId).eq('status', 'SETTLED')
-    .order('date').order('id').range(from, to))
-  return rows.map(row => ({ ...row, exchange_rate: exchangeRate(row.exchange_rate) }))
+  const { data, error } = await db.from('chipindex_history')
+    .select('standings, sessions').eq('group_id', groupId).maybeSingle()
+  throwIfQueryError(error)
+  return {
+    standings: rankStandings(data?.standings ?? []),
+    sessions: (data?.sessions ?? []).map(row => ({ ...row, exchange_rate: exchangeRate(row.exchange_rate) })),
+  }
 }
 
 async function countSessionsByStatus(groupId: string, status: SessionStatus): Promise<number> {
@@ -174,19 +178,13 @@ async function fetchSessionSlice(
   limit: number,
 ): Promise<SessionRow[]> {
   if (limit <= 0) return []
-  const query = db
-    .from('chipindex_sessions')
+  const { data, error } = await db.from('chipindex_session_list')
     .select('id, date, description, exchange_rate, status, player_count, winners')
     .eq('group_id', groupId)
     .eq('status', status)
-
-  const orderedQuery = status === 'OPEN'
-    ? query.order('started_at', { ascending: false }).order('id', { ascending: false })
-    : query
-      .order('date', { ascending: false })
-      .order('ended_at', { ascending: false, nullsFirst: false })
-      .order('id', { ascending: false })
-  const { data, error } = await orderedQuery.range(from, from + limit - 1)
+    .gte('position', from + 1)
+    .lte('position', from + limit)
+    .order('position')
   throwIfQueryError(error)
   return (data ?? []).map(session => ({
     ...session,
@@ -332,9 +330,9 @@ export async function getPlayerDetail(groupId: string, id: string): Promise<Play
   const [player, membership, results] = await Promise.all([
     db.from('player').select('id, name').eq('id', id).is('deleted_at', null).maybeSingle(),
     db.from('group_player').select('*').eq('group_id', groupId).eq('player_id', id).is('deleted_at', null).maybeSingle(),
-    fetchAllResultRows((from, to) => db.from('chipindex_results')
+    fetchAllResultRows((from, to) => db.from('chipindex_player_results')
       .select('session_id, date, description, exchange_rate, ended_at, chips, final_chips, total_buyin, buy_in_count, is_pog')
-      .eq('group_id', groupId).eq('status', 'SETTLED').eq('player_id', id)
+      .eq('group_id', groupId).eq('player_id', id)
       .order('session_id').range(from, to)),
   ])
   throwIfQueryError(player.error)

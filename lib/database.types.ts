@@ -249,6 +249,24 @@ export type Database = {
         }
         Relationships: []
       }
+      chipindex_session_list: {
+        Row: Omit<ViewRow<'chipindex_sessions'>, 'session_entries' | 'started_at' | 'ended_at'> & {
+          position: number
+        }
+        Relationships: []
+      }
+      chipindex_player_results: {
+        Row: Omit<ViewRow<'chipindex_results'>, 'status'>
+        Relationships: []
+      }
+      chipindex_history: {
+        Row: {
+          group_id: string
+          standings: Omit<ViewRow<'chipindex_standings'>, 'group_id'>[]
+          sessions: Pick<ViewRow<'chipindex_sessions'>, 'id' | 'date' | 'ended_at' | 'exchange_rate' | 'session_entries'>[]
+        }
+        Relationships: []
+      }
       chipindex_snapshot: {
         Row: Omit<Tables<'session'>, 'updated_at' | 'deleted_at'> & {
           participants: (Pick<Tables<'session_participant'>, 'id' | 'player_id' | 'created_at' | 'settled_at' | 'final_chips'> & { name: string | null })[]
@@ -268,6 +286,9 @@ export type Database = {
     }
   }
 }
+
+export type ViewRow<Name extends keyof Database['public']['Views']> =
+  Database['public']['Views'][Name]['Row']
 
 export type Tables<TableName extends keyof Database['public']['Tables']> =
   Database['public']['Tables'][TableName]['Row']

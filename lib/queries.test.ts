@@ -8,6 +8,8 @@ const dbMocks = vi.hoisted(() => ({
     select: ReturnType<typeof vi.fn>
     is: ReturnType<typeof vi.fn>
     eq: ReturnType<typeof vi.fn>
+    lte: ReturnType<typeof vi.fn>
+    gte: ReturnType<typeof vi.fn>
     neq: ReturnType<typeof vi.fn>
     in: ReturnType<typeof vi.fn>
     order: ReturnType<typeof vi.fn>
@@ -26,7 +28,7 @@ import {
   getGroupPlayers,
   getPlayersWithActivity,
   getStandings,
-  getLeaderboardHistory,
+  getLeaderboardData,
   getPlayerDetail,
   getSessionForEdit,
   getSessionPageData,
@@ -48,6 +50,8 @@ function mockQueryResponses(responses: Record<string, QueryResponder[]>) {
       select: vi.fn(),
       is: vi.fn(),
       eq: vi.fn(),
+      lte: vi.fn(),
+      gte: vi.fn(),
       neq: vi.fn(),
       in: vi.fn(),
       order: vi.fn(),
@@ -64,6 +68,8 @@ function mockQueryResponses(responses: Record<string, QueryResponder[]>) {
     chain.select.mockReturnValue(chain)
     chain.is.mockReturnValue(chain)
     chain.eq.mockReturnValue(chain)
+    chain.lte.mockReturnValue(chain)
+    chain.gte.mockReturnValue(chain)
     chain.neq.mockReturnValue(chain)
     chain.in.mockReturnValue(chain)
     chain.order.mockReturnValue(chain)
@@ -138,7 +144,7 @@ describe('getSessionsPage', () => {
           : { data: null, count: 0 },
         { data: null, count: 15 },
       ],
-      chipindex_sessions: [
+      chipindex_session_list: [
         {
           data: [{
             winners: [{ player_id: 'alice', name: 'Alice' }], player_count: 1,
@@ -166,7 +172,7 @@ describe('getSessionsPage', () => {
         { data: null, count: 2 },
         { data: null, count: 25 },
       ],
-      chipindex_sessions: [
+      chipindex_session_list: [
         {
           data: [{
             winners: [{ player_id: 'alice', name: 'Alice' }], player_count: 1,
@@ -188,12 +194,9 @@ describe('getSessionsPage', () => {
     expect(openCountQuery.range).not.toHaveBeenCalled()
     expect(settledCountQuery.eq).toHaveBeenCalledWith('status', 'SETTLED')
     expect(settledCountQuery.range).not.toHaveBeenCalled()
-    expect(settledQuery.range).toHaveBeenCalledWith(8, 17)
-    expect(settledQuery.order.mock.calls).toEqual([
-      ['date', { ascending: false }],
-      ['ended_at', { ascending: false, nullsFirst: false }],
-      ['id', { ascending: false }],
-    ])
+    expect(settledQuery.gte).toHaveBeenCalledWith('position', 9)
+    expect(settledQuery.lte).toHaveBeenCalledWith('position', 18)
+    expect(settledQuery.order).toHaveBeenCalledWith('position')
     expect(result).toMatchObject({
       page: 2,
       page_size: 10,
@@ -207,7 +210,7 @@ describe('getSessionsPage', () => {
     const winners = [{ name: 'Z', player_id: 'player-a' }, { name: 'A', player_id: 'player-b' }]
     mockQueryResponses({
       session: [{ data: null, count: 0 }, { data: null, count: 1 }],
-      chipindex_sessions: [{ data: [{ id: 's1', winners, player_count: 2 }] }],
+      chipindex_session_list: [{ data: [{ id: 's1', winners, player_count: 2 }] }],
     })
     expect((await getSessionsPage('g1')).sessions[0].winners).toEqual(winners)
     expect(dbMocks.chains).toHaveLength(3)
@@ -260,13 +263,16 @@ describe('leaderboard reads', () => {
     expect(dbMocks.chains[0].eq).toHaveBeenCalledWith('group_id', 'g1')
   })
 
-  it('pages net results in stable order without a long IN filter', async () => {
-    const page = Array.from({ length: 1000 }, (_, id) => ({ id, session_entries: [] }))
-    mockQueryResponses({ chipindex_sessions: [{ data: page }, { data: [{ id: 1000, session_entries: [] }] }] })
-    expect(await getLeaderboardHistory('g1')).toHaveLength(1001)
-    expect(dbMocks.chains[1].range).toHaveBeenCalledWith(1000, 1999)
-    expect(dbMocks.chains[1].order.mock.calls).toEqual([['date'], ['id']])
-    expect(dbMocks.chains[1].eq).toHaveBeenCalledWith('status', 'SETTLED')
+  it('loads totals and more than one page of history from a single snapshot', async () => {
+    const sessions = Array.from({ length: 1001 }, (_, id) => ({ id, exchange_rate: null, session_entries: [] }))
+    const standings = [{ id: 'alice', total_chips: 40, total_yuan: 1, sessions_played: 2, wins: 1, pog_count: 1 }]
+    mockQueryResponses({ chipindex_history: [{ data: { standings, sessions } }] })
+    const data = await getLeaderboardData('g1')
+    expect(data.sessions).toHaveLength(1001)
+    expect(data.sessions[0].exchange_rate).toBe(40)
+    expect(data.standings[0]).toMatchObject({ player: { id: 'alice' }, win_rate: 0.5 })
+    expect(dbMocks.chains).toHaveLength(1)
+    expect(dbMocks.chains[0].eq).toHaveBeenCalledWith('group_id', 'g1')
   })
 })
 
@@ -422,7 +428,7 @@ describe('getPlayerDetail', () => {
     mockQueryResponses({
       player: [{ data: { id: 'alice', name: 'Alice' } }],
       group_player: [{ data: null }],
-      chipindex_results: [{ data: [{
+      chipindex_player_results: [{ data: [{
         session_id: 's1', final_chips: 3501, chips: 2500, total_buyin: 1001, buy_in_count: 1001,
         date: '2026-01-10', description: 'first game', exchange_rate: 40,
         ended_at: '2026-01-10T14:00:00Z', is_pog: true,
@@ -430,7 +436,7 @@ describe('getPlayerDetail', () => {
     })
     const detail = await getPlayerDetail('g1', 'alice')
     expect(dbMocks.chains).toHaveLength(3)
-    expect(dbMocks.chains[2].eq.mock.calls).toEqual([['group_id', 'g1'], ['status', 'SETTLED'], ['player_id', 'alice']])
+    expect(dbMocks.chains[2].eq.mock.calls).toEqual([['group_id', 'g1'], ['player_id', 'alice']])
     expect(detail?.entries[0]).toMatchObject({
       chips: 2500, total_buyin: 1001, buy_in_count: 1001,
       sessions: { id: 's1', is_pog: true, ended_at: '2026-01-10T14:00:00Z' },

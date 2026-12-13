@@ -15,10 +15,10 @@ const command = {
 }
 const existing = command.entries.map(entry => ({ ...entry, session_id: 's1', amount: 2000, deleted_at: null }))
 type Result = { data: unknown; error: { message: string; code?: string } | null }
-function setup({ participants = [{ player_id: 'p1', settled_at: null }, { player_id: 'p2', settled_at: null }] as Array<{ player_id: string; settled_at: string | null }>, afterJoin = command.entries.map(entry => ({ player_id: entry.player_id, settled_at: null })) as Array<{ player_id: string; settled_at: string | null }>, buyins = [{ data: [], error: null }, { data: null, error: null }] as Result[], status = 'OPEN', members = ['p1', 'p2'] } = {}) {
+function setup({ participantError = null as Result['error'], participants = [{ player_id: 'p1', settled_at: null }, { player_id: 'p2', settled_at: null }] as Array<{ player_id: string; settled_at: string | null }>, afterJoin = command.entries.map(entry => ({ player_id: entry.player_id, settled_at: null })) as Array<{ player_id: string; settled_at: string | null }>, buyins = [{ data: [], error: null }, { data: null, error: null }] as Result[], status = 'OPEN', members = ['p1', 'p2'] } = {}) {
   const responses: Record<string, Result[]> = {
     session: [{ data: { status }, error: null }],
-    session_participant: [{ data: participants, error: null }, { data: null, error: null }, { data: null, error: null }, { data: afterJoin, error: null }],
+    session_participant: [{ data: participants, error: participantError }, { data: null, error: null }, { data: null, error: null }, { data: afterJoin, error: null }],
     group_player: [{ data: members.map(player_id => ({ player_id })), error: null }],
     buy_in: [...buyins],
   }
@@ -160,6 +160,16 @@ describe('batch buy-in persistence', () => {
     setup()
     await expect(addBatchParticipants('g1', 's1', command)).resolves.toEqual({ count: 2 })
     expect(mocks.upsert).not.toHaveBeenCalled(); expect(mocks.insert).toHaveBeenCalledOnce()
+  })
+  it('accepts an exact replay when the concurrent participant read fails', async () => {
+    setup({ participantError: { message: 'offline' }, buyins: [{ data: existing, error: null }] })
+    await expect(addBatchBuyin('g1', 's1', command)).resolves.toEqual({ count: 2 })
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+  it('fails closed for a new buy-in when the participant read fails', async () => {
+    setup({ participantError: { message: 'offline' } })
+    await expect(addBatchBuyin('g1', 's1', command)).rejects.toThrow('Database operation failed')
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
   it('records all selected participants in one atomic insert without adding participants', async () => {
     setup()

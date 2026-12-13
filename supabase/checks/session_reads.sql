@@ -39,5 +39,29 @@ begin
   if not exists (select from chipindex_snapshot where id = settled
                  and jsonb_array_length(buy_ins) = 1001 and jsonb_array_length(participants) = 2)
     then raise exception 'Incorrect snapshot size'; end if;
+  if not exists (select from chipindex_session_list where group_id = g and status = 'SETTLED'
+                 and position = 1 and id = settled and jsonb_array_length(winners) = 2)
+     or not exists (select from chipindex_session_list where group_id = g and status = 'OPEN'
+                 and position = 1 and id = live and winners = '[]'::jsonb)
+    then raise exception 'Incorrect positions or winner list'; end if;
+  if not exists (select from chipindex_player_results where group_id = g and player_id = a
+                 and session_id = settled and buy_in_count = 1001 and is_pog)
+     or exists (select from chipindex_player_results where group_id = g and session_id = live)
+    then raise exception 'Incorrect player history'; end if;
+  if not exists (select from chipindex_history where group_id = g
+                 and jsonb_array_length(standings) = 3 and jsonb_array_length(sessions) = 1
+                 and sessions->0->>'id' = settled::text)
+    then raise exception 'Incomplete leaderboard snapshot'; end if;
+
+  update session_participant set final_chips = 81 where session_id = settled and player_id = b;
+  if not exists (select from chipindex_player_results where group_id = g and player_id = a and not is_pog)
+    then raise exception 'Ranking excluded an opponent'; end if;
+
+  insert into session (id, group_id, date, status, exchange_rate)
+    select gen_random_uuid(), g, current_date - i, 'SETTLED', 40 from generate_series(1, 1000) i;
+  if not exists (select from chipindex_history where group_id = g and jsonb_array_length(sessions) = 1001)
+     or not exists (select from chipindex_session_list where group_id = g and status = 'SETTLED'
+                 and position = 1001 and player_count = 0 and winners = '[]'::jsonb)
+    then raise exception 'Deep page or empty session lost'; end if;
 end $$;
 rollback;

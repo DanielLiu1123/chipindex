@@ -129,17 +129,20 @@ async function recordBatch(
   // Verify ownership before accepting a replay, including after settlement.
   const playerIds = command.entries.map(entry => entry.player_id)
   const session = await requireSession(groupId, sessionId)
-  const [recorded, participants] = await Promise.all([
+  const [recorded, participants] = await Promise.allSettled([
     alreadyRecorded(sessionId, command),
     mode === 'buy-in' && session.status === 'OPEN' ? readParticipants(sessionId, playerIds) : null,
   ])
-  if (recorded)
+  // A confirmed replay no longer depends on current participant state.
+  if (recorded.status === 'rejected') throw recorded.reason
+  if (recorded.value)
     return { count: command.entries.length }
   if (session.status !== 'OPEN')
     throw new DomainError('conflict', 'Session is not open')
   // A join and its initial buy-in share an instant when both writes succeed together.
   const timestamp = mode === 'join' ? { created_at: now() } : {}
-  if (participants) validateParticipants(playerIds, participants, false)
+  if (participants.status === 'rejected') throw participants.reason
+  if (participants.value) validateParticipants(playerIds, participants.value, false)
   else await prepareParticipants(groupId, sessionId, playerIds, 'join', timestamp)
 
   // The buy-in rows are one atomic INSERT. Participant preparation is separate;
