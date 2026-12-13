@@ -15,6 +15,8 @@ test('creates a group, persists a rename and removes and restores membership', a
   await expect(field).toHaveValue(name + '-new')
   await visit(page, game.path + '/settings')
   const player = game.players[0]
+  const details = await page.request.get(game.api)
+  expect('/groups/' + (await details.json()).id).toBe(game.path)
   const remove = button(page, 'Remove ' + player.name + ' from group')
   await remove.click()
   await button(page, 'REMOVE').click()
@@ -24,6 +26,8 @@ test('creates a group, persists a rename and removes and restores membership', a
   const data = { player_id: player.id }
   expect((await page.request.post(path, { data })).status()).toBe(201)
   expect((await page.request.post(path, { data })).status()).toBe(409)
+  const players = await page.request.get(game.api + '/players')
+  expect(await players.json()).toContainEqual(expect.objectContaining({ id: player.id }))
   await page.reload()
   await expect(remove).toBeVisible()
 })

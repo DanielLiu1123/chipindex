@@ -46,3 +46,25 @@ test('serializes retries, rolls back failed joins and rejects stale or frozen wr
   expect(writes[0].diff).toBe(100)
   await post(batch, { ...buy, entries: [{ player_id: a.id, id: crypto.randomUUID() }] }, 409)
 })
+
+test('supports single participant and buy-in routes and replays a rate change', async ({ page, game }) => {
+  const [a, b] = game.players
+  const create = await page.request.post(game.api + '/sessions', { data: opening([a]) })
+  expect(create.status()).toBe(201)
+  const path = game.api + '/sessions/' + (await create.json()).id
+  const data = { player_id: b.id }
+  expect((await page.request.post(path + '/participant', { data })).status()).toBe(201)
+  const buy = (amount: number) => page.request.post(path + '/buyin', { data: { ...data, amount } })
+  expect((await buy(1000)).status()).toBe(201)
+  expect((await buy(-1)).status()).toBe(400)
+  const change = { expected_revision: 2, request_id: crypto.randomUUID(), exchange_rate: 44 }
+  const rate = () => page.request.put(path, { data: change })
+  const first = await rate()
+  expect(first.status()).toBe(200)
+  expect(await (await rate()).json()).toEqual(await first.json())
+  const stale = await page.request.put(path, { data: { ...change, request_id: crypto.randomUUID() } })
+  expect(stale.status()).toBe(409)
+  const snapshot = (await (await page.request.get(path)).json()).snapshot
+  expect(snapshot.session).toMatchObject({ revision: 3, exchange_rate: 44 })
+  expect(snapshot.session.participants).toContainEqual(expect.objectContaining({ player_id: b.id, total_buyin: 1000 }))
+})

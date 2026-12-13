@@ -14,7 +14,7 @@ Start with the business operation. Each feature owns its UI, state, contracts, q
 
 ## Where a change belongs
 
-For a settlement change, start in `src/features/sessions/live`. The live hook calls `src/features/sessions/api/client.ts`. The route in `app/api` authenticates the request and parses it with the session command parser. The live mutation calls `src/features/sessions/server/command.ts`, which owns the typed RPC boundary. Database changes go in a new migration under `supabase/migrations`.
+For a settlement change, start in `src/features/sessions/live`. The live hook calls `src/features/sessions/api/client.ts`. The route in `src/app/api` authenticates the request and parses it with the session command parser. The live mutation calls `src/features/sessions/server/command.ts`, which owns the typed RPC boundary. Database changes go in a new migration under `supabase/migrations`.
 
 Keep Next.js route files, route configuration and layout in `src/app`. Put screen implementations and business rules in the owning feature. Import the module you need directly so client code can use contracts without loading database or cookie access.
 
