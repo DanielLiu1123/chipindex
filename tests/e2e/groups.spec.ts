@@ -15,9 +15,10 @@ test('creates a group, persists a rename and removes and restores membership', a
   await expect(field).toHaveValue(name + '-new')
   await visit(page, game.path + '/settings')
   const player = game.players[0]
-  const remove = page.getByLabel('Remove ' + player.name + ' from group')
+  const remove = button(page, 'Remove ' + player.name + ' from group')
   await remove.click()
   await button(page, 'REMOVE').click()
+  await expect(page.getByRole('alertdialog')).toBeHidden()
   await expect(remove).toBeHidden()
   const path = game.api + '/group-players'
   const data = { player_id: player.id }
