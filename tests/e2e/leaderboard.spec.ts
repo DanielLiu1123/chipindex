@@ -1,4 +1,4 @@
-import { test, expect, button, visit, selectPlayers } from './fixtures'
+import { test, expect, readJson, button, visit, selectPlayers } from './fixtures'
 
 test.use({ viewport: { width: 390, height: 844 } })
 
@@ -17,10 +17,9 @@ test('imports history, switches to the chart and opens a player on mobile', asyn
     request_id: crypto.randomUUID(), entries: [{ player_id: a.id, chips: 100 }, { player_id: b.id, chips: -100 }],
   }
   const create = () => page.request.post(game.api + '/sessions', { data })
-  const first = await create()
-  expect(first.status()).toBe(201)
-  expect((await (await create()).json()).id).toBe((await first.json()).id)
-  const history = await (await page.request.get(game.api + '/leaderboard')).json()
+  const first = await readJson(create(), 201)
+  expect((await readJson(create(), 201)).id).toBe(first.id)
+  const history = await readJson(page.request.get(game.api + '/leaderboard'))
   expect(history.sessions).toHaveLength(2)
   expect(history.standings[0]).toMatchObject({ player: { id: a.id }, total_chips: 600 })
   await visit(page, game.path)

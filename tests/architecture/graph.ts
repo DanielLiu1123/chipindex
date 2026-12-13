@@ -35,7 +35,11 @@ export function inspect(file: string, source: string) {
     }
   })
   const client = ast.program.directives.some(d => d.value.value === 'use client')
-  return { client, paths }
+  const serverOnly = ast.program.body.some(node =>
+    node.type === 'ImportDeclaration' && node.source.value === 'server-only' &&
+    node.importKind !== 'type' && node.specifiers.length === 0
+  )
+  return { client, serverOnly, paths }
 }
 
 // Normalize repository paths once so the same rules run on Windows and Unix.
@@ -51,14 +55,14 @@ for (const entry of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
   modules.set(file, inspect(file, readFileSync(join('src', entry), 'utf8')))
 }
 
-export function edges(file: string) {
+export function edges(file: string, graph = modules) {
   const result: string[] = []
-  for (const path of modules.get(file)!.paths) {
+  for (const path of graph.get(file)!.paths) {
     const local = resolveLocal(file, path)
     if (!local) continue
     const stem = local.replace(/\.jsx?$/, '')
     const target = [stem, stem + '.ts', stem + '.tsx', stem + '/index.ts', stem + '/index.tsx']
-      .find(candidate => modules.has(candidate))
+      .find(candidate => graph.has(candidate))
     if (target) result.push(target)
   }
   return result

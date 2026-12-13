@@ -1,20 +1,16 @@
-import { test, expect, opening } from './fixtures'
+import { test, expect, readJson, opening } from './fixtures'
 
 test('serializes retries, rolls back failed joins and rejects stale or frozen writes', async ({ page, game }) => {
   const [a, b] = game.players
   const sessions = game.api + '/sessions'
   const request = page.request
-  const post = async (path: string, data: object, status = 201) => {
-    const response = await request.post(path, { data })
-    expect(response.status(), path).toBe(status)
-    return response.json()
-  }
+  const post = (path: string, data: object, status = 201) => readJson(request.post(path, { data }), status)
   const start = opening([a])
   const [first, retry] = await Promise.all([post(sessions, start), post(sessions, start)])
   expect(first.id).toBe(retry.id)
   await post(sessions, { ...start, exchange_rate: 70 }, 409)
   const path = sessions + '/' + first.id
-  const snapshot = async () => (await (await request.get(path)).json()).snapshot?.session
+  const snapshot = async () => (await readJson(request.get(path))).snapshot?.session
   const buy = { amount: 2000, entries: [{ player_id: a.id, id: crypto.randomUUID() }] }
   const batch = path + '/buyin/batch'
   const results = await Promise.all(Array.from({ length: 5 }, () => post(batch, buy)))
@@ -59,12 +55,11 @@ test('supports single participant and buy-in routes and replays a rate change', 
   expect((await buy(-1)).status()).toBe(400)
   const change = { expected_revision: 2, request_id: crypto.randomUUID(), exchange_rate: 44 }
   const rate = () => page.request.put(path, { data: change })
-  const first = await rate()
-  expect(first.status()).toBe(200)
-  expect(await (await rate()).json()).toEqual(await first.json())
+  const first = await readJson(rate())
+  expect(await readJson(rate())).toEqual(first)
   const stale = await page.request.put(path, { data: { ...change, request_id: crypto.randomUUID() } })
   expect(stale.status()).toBe(409)
-  const snapshot = (await (await page.request.get(path)).json()).snapshot
+  const snapshot = (await readJson(page.request.get(path))).snapshot
   expect(snapshot.session).toMatchObject({ revision: 3, exchange_rate: 44 })
   expect(snapshot.session.participants).toContainEqual(expect.objectContaining({ player_id: b.id, total_buyin: 1000 }))
 })

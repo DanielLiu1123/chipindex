@@ -1,4 +1,4 @@
-import { test, expect, button, visit, selectPlayers } from './fixtures'
+import { test, expect, readJson, button, visit, selectPlayers } from './fixtures'
 
 test('starts a session, buys in, settles, edits and deletes a record', async ({ page, game }) => {
   const [a, b] = game.players
@@ -33,7 +33,7 @@ test('starts a session, buys in, settles, edits and deletes a record', async ({ 
   await expect(page.getByLabel('Edit session')).toBeVisible()
   await button(page, 'EVENT LOG').click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  const read = async () => (await (await page.request.get(game.api + '/leaderboard')).json()).sessions
+  const read = async () => (await readJson(page.request.get(game.api + '/leaderboard'))).sessions
   expect((await read())[0].session_entries).toEqual(expect.arrayContaining([
     expect.objectContaining({ player_id: a.id, chips: -600 }),
     expect.objectContaining({ player_id: b.id, chips: 600 }),

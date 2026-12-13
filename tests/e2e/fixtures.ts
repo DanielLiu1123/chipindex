@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type APIResponse, type Page } from '@playwright/test'
 import type { Group, Player } from '@/features/groups/domain/types'
 
 export { expect }
@@ -13,6 +13,12 @@ export function testName() {
   return `zz-e2e-${process.env.E2E_RUN_ID || 'local'}-${crypto.randomUUID().slice(0, 8)}`
 }
 
+export async function readJson(request: Promise<APIResponse>, status = 200) {
+  const response = await request
+  expect(response.status(), response.url()).toBe(status)
+  return response.json()
+}
+
 interface Game {
   path: string
   api: string
@@ -24,22 +30,20 @@ export const test = base.extend<{ game: Game }>({
     const api = page.request
     await expect(await api.post('/api/auth', { data: { password: password() } })).toBeOK()
     const name = testName()
-    const group = await api.post('/api/groups', { data: { name } })
-    expect(group.status()).toBe(201)
-    const { id }: Group = await group.json()
+    const { id }: Group = await readJson(api.post('/api/groups', { data: { name } }), 201)
     const path = '/groups/' + id
     const players: Player[] = []
     for (const suffix of ['A', 'B', 'C']) {
-      const response = await api.post('/api' + path + '/players', { data: { name: name + suffix } })
-      expect(response.status()).toBe(201)
-      players.push((await response.json()).player)
+      const data = { name: name + suffix }
+      const { player } = await readJson(api.post('/api' + path + '/players', { data }), 201)
+      players.push(player)
     }
     await use({ path, api: '/api' + path, players })
   },
 })
 
-test.beforeEach(async ({ page }) => {
-  page.on('pageerror', error => { throw error })
+test.afterEach(async ({ page }) => {
+  expect(await page.pageErrors()).toEqual([])
 })
 
 export async function visit(page: Page, path: string) {
