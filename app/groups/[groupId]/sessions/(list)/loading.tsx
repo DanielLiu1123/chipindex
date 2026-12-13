@@ -1,5 +1,1 @@
-import { TableSkeleton } from '@/components/PageSkeleton'
-
-export default function Loading() {
-  return <TableSkeleton label="Loading sessions" columns={6} />
-}
+export { default } from '@/features/sessions/history/SessionsSkeleton'

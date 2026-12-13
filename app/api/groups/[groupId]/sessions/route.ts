@@ -1,6 +1,7 @@
-import { withAuth } from '@/lib/http'
-import { importSession, startSession } from '@/lib/session-mutations'
-import { parseCreateSessionCommand, readCommand } from '@/lib/commands'
+import { withAuth } from '@/features/auth/with-auth'
+import { importSession, startSession } from '@/features/sessions/session-mutations'
+import { parseCreateSessionCommand } from '@/features/sessions/commands'
+import { readCommand } from '@/shared/http/input'
 
 export const POST = withAuth(async (req, { params }: { params: Promise<{ groupId: string }> }) => {
   const { groupId } = await params

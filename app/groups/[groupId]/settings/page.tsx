@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
-import GroupSettings from '@/components/GroupSettings'
-import { getAllPlayers, getGroup, getGroupPlayers } from '@/lib/queries'
+import GroupSettings from '@/features/groups/GroupSettings'
+import { getAllPlayers, getGroup, getGroupPlayers } from '@/features/groups/queries'
 
 export const dynamic = 'force-dynamic'
 

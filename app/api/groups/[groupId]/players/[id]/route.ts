@@ -1,6 +1,7 @@
-import { withAuth } from '@/lib/http'
-import { renamePlayer } from '@/lib/group-mutations'
-import { parseNameCommand, readCommand } from '@/lib/commands'
+import { withAuth } from '@/features/auth/with-auth'
+import { renamePlayer } from '@/features/groups/group-mutations'
+import { parseNameCommand } from '@/features/groups/commands'
+import { readCommand } from '@/shared/http/input'
 
 export const PATCH = withAuth(async (req, { params }: { params: Promise<{ groupId: string; id: string }> }) => {
   const { groupId, id } = await params

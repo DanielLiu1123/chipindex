@@ -1,5 +1,5 @@
-import { withAuth } from '@/lib/http'
-import { getLeaderboardData } from '@/lib/queries'
+import { withAuth } from '@/features/auth/with-auth'
+import { getLeaderboardData } from '@/features/leaderboard/queries'
 
 export const GET = withAuth(async (_req, { params }: { params: Promise<{ groupId: string }> }) => {
   const { groupId } = await params

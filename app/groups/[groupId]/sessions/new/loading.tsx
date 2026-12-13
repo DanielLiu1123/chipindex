@@ -1,1 +1,1 @@
-export { SessionFormSkeleton as default } from '@/components/PageSkeleton'
+export { SessionFormSkeleton as default } from '@/features/sessions/forms/SessionFormSkeleton'
