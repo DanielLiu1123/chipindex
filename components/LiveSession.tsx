@@ -22,7 +22,7 @@ import { useLiveSession } from '@/lib/use-live-session'
 
 export default function LiveSession({
   groupId,
-  session,
+  session: initial,
   allPlayers,
   events = [],
 }: {
@@ -31,8 +31,8 @@ export default function LiveSession({
   events?: SessionEvent[]
   allPlayers: Player[]
 }) {
-  const flow = useLiveSession(groupId, session)
-  const { panel, finals, pending, error } = flow
+  const flow = useLiveSession(groupId, initial)
+  const { session, panel, finals, pending, error } = flow
   const settling = panel.kind === 'settle'
   const confirmRemove = panel.kind === 'remove' ? panel.participant : null
   const cashOut = panel.kind === 'cash-out' ? panel.participant : null
@@ -48,7 +48,6 @@ export default function LiveSession({
     players: allPlayers,
     excludedIds: session.participants.map((player) => player.player_id),
     excludedMessage: 'This player is already in the session.',
-    onCreated: flow.refresh,
   })
 
   function toggleExpand(player_id: string) {
@@ -84,7 +83,7 @@ export default function LiveSession({
         participants={directory.participants}
         unit={unit}
         onClose={flow.close}
-        onSaved={flow.refresh}
+        onSaved={flow.buyInSaved}
         onCreatePlayer={directory.create}
       />
       <ConfirmModal
@@ -125,7 +124,7 @@ export default function LiveSession({
             · {session.description}
           </span>
         )}
-        <SessionEventLog events={events} />
+        <SessionEventLog events={flow.events ?? events} />
       </div>
       <div className="mb-6 flex items-baseline justify-between gap-2">
         <button

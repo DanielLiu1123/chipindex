@@ -227,7 +227,53 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      chipindex_results: {
+        Row: Pick<Tables<'session'>, 'group_id' | 'status' | 'date' | 'ended_at' | 'description' | 'exchange_rate'> & {
+          session_id: string; player_id: string; final_chips: number | null
+          total_buyin: number; buy_in_count: number; chips: number; is_pog: boolean
+        }
+        Relationships: []
+      }
+      chipindex_standings: {
+        Row: Tables<'player'> & {
+          group_id: string; total_chips: number; total_yuan: number
+          sessions_played: number; wins: number; pog_count: number
+        }
+        Relationships: []
+      }
+      chipindex_sessions: {
+        Row: Pick<Tables<'session'>, 'group_id' | 'id' | 'date' | 'description' | 'status' | 'exchange_rate' | 'started_at' | 'ended_at'> & {
+          player_count: number
+          winners: { player_id: string; name: string }[]
+          session_entries: { player_id: string; chips: number }[]
+        }
+        Relationships: []
+      }
+      chipindex_session_list: {
+        Row: Omit<ViewRow<'chipindex_sessions'>, 'session_entries' | 'started_at' | 'ended_at'> & {
+          position: number
+        }
+        Relationships: []
+      }
+      chipindex_player_results: {
+        Row: Omit<ViewRow<'chipindex_results'>, 'status'>
+        Relationships: []
+      }
+      chipindex_history: {
+        Row: {
+          group_id: string
+          standings: Omit<ViewRow<'chipindex_standings'>, 'group_id'>[]
+          sessions: Pick<ViewRow<'chipindex_sessions'>, 'id' | 'date' | 'ended_at' | 'exchange_rate' | 'session_entries'>[]
+        }
+        Relationships: []
+      }
+      chipindex_snapshot: {
+        Row: Omit<Tables<'session'>, 'updated_at' | 'deleted_at'> & {
+          participants: (Pick<Tables<'session_participant'>, 'id' | 'player_id' | 'created_at' | 'settled_at' | 'final_chips'> & { name: string | null })[]
+          buy_ins: Pick<Tables<'buy_in'>, 'id' | 'player_id' | 'amount' | 'created_at'>[]
+        }
+        Relationships: []
+      }
     }
     Functions: {
       [_ in never]: never
@@ -240,6 +286,9 @@ export type Database = {
     }
   }
 }
+
+export type ViewRow<Name extends keyof Database['public']['Views']> =
+  Database['public']['Views'][Name]['Row']
 
 export type Tables<TableName extends keyof Database['public']['Tables']> =
   Database['public']['Tables'][TableName]['Row']

@@ -1,3 +1,11 @@
+import type { LeaderboardSessionRow, LiveSnapshot } from './domain-types'
+import type { PlayerStats } from './stats'
+
+export interface LeaderboardData {
+  standings: PlayerStats[]
+  sessions: LeaderboardSessionRow[]
+}
+
 export interface NameCommand {
   name: string
 }
@@ -55,6 +63,11 @@ export interface UpdateSessionCommand {
 export interface BuyInCommand {
   player_id: string
   amount: number
+}
+
+export interface BatchBuyInResponse {
+  count: number
+  snapshot?: LiveSnapshot | null
 }
 
 export interface BatchBuyInCommand {

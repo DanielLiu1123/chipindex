@@ -8,6 +8,9 @@ const dbMocks = vi.hoisted(() => ({
     select: ReturnType<typeof vi.fn>
     is: ReturnType<typeof vi.fn>
     eq: ReturnType<typeof vi.fn>
+    lte: ReturnType<typeof vi.fn>
+    gte: ReturnType<typeof vi.fn>
+    neq: ReturnType<typeof vi.fn>
     in: ReturnType<typeof vi.fn>
     order: ReturnType<typeof vi.fn>
     range: ReturnType<typeof vi.fn>
@@ -24,10 +27,12 @@ import {
   getAllPlayers,
   getGroupPlayers,
   getPlayersWithActivity,
+  getStandings,
   getLeaderboardData,
   getPlayerDetail,
   getSessionForEdit,
   getSessionPageData,
+  getOpenSnapshot,
   getSessionsPage,
 } from './queries'
 
@@ -45,6 +50,9 @@ function mockQueryResponses(responses: Record<string, QueryResponder[]>) {
       select: vi.fn(),
       is: vi.fn(),
       eq: vi.fn(),
+      lte: vi.fn(),
+      gte: vi.fn(),
+      neq: vi.fn(),
       in: vi.fn(),
       order: vi.fn(),
       range: vi.fn(),
@@ -60,6 +68,9 @@ function mockQueryResponses(responses: Record<string, QueryResponder[]>) {
     chain.select.mockReturnValue(chain)
     chain.is.mockReturnValue(chain)
     chain.eq.mockReturnValue(chain)
+    chain.lte.mockReturnValue(chain)
+    chain.gte.mockReturnValue(chain)
+    chain.neq.mockReturnValue(chain)
     chain.in.mockReturnValue(chain)
     chain.order.mockReturnValue(chain)
     chain.range.mockReturnValue(chain)
@@ -76,6 +87,13 @@ beforeEach(() => {
 })
 
 describe('live-session player activity ordering', () => {
+  it('excludes the open session from the directory reused after removal', async () => {
+    mockQueryResponses({ group_player: [{ data: [] }], session_participant: [{ data: [] }] })
+    await getPlayersWithActivity('g1', 'live')
+    const history = dbMocks.chains.find(chain => chain.table === 'session_participant')
+    expect(history?.neq).toHaveBeenCalledExactlyOnceWith('session_id', 'live')
+  })
+
   it('puts new group members first and uses the latest participation across all history pages', async () => {
     const ids = ['old', 'active', 'new-old', 'imported', 'new-recent']
     mockQueryResponses({
@@ -95,6 +113,7 @@ describe('live-session player activity ordering', () => {
     const historyQueries = dbMocks.chains.filter(chain => chain.table === 'session_participant')
     expect(historyQueries).toHaveLength(2)
     historyQueries.forEach(query => {
+      expect(query.neq).not.toHaveBeenCalled()
       expect(query.eq).toHaveBeenCalledWith('session.group_id', 'g1')
       expect(query.is).toHaveBeenCalledWith('session.deleted_at', null)
       expect(query.is).toHaveBeenCalledWith('deleted_at', null)
@@ -124,8 +143,11 @@ describe('getSessionsPage', () => {
           ? { data: null, count: null, error: rangeError }
           : { data: null, count: 0 },
         { data: null, count: 15 },
+      ],
+      chipindex_session_list: [
         {
           data: [{
+            winners: [{ player_id: 'alice', name: 'Alice' }], player_count: 1,
             id: 's11',
             date: '2026-08-01',
             description: null,
@@ -135,9 +157,6 @@ describe('getSessionsPage', () => {
           }],
         },
       ],
-      session_participant: [{ data: [{ session_id: 's11', player_id: 'alice', final_chips: 3000 }] }],
-      buy_in: [{ data: [{ session_id: 's11', player_id: 'alice', amount: 2000 }] }],
-      player: [{ data: [{ id: 'alice', name: 'Alice' }] }],
     })
 
     await expect(getSessionsPage('g1', 2)).resolves.toMatchObject({
@@ -152,8 +171,11 @@ describe('getSessionsPage', () => {
       session: [
         { data: null, count: 2 },
         { data: null, count: 25 },
+      ],
+      chipindex_session_list: [
         {
           data: [{
+            winners: [{ player_id: 'alice', name: 'Alice' }], player_count: 1,
             id: 's11',
             date: '2026-08-01',
             description: null,
@@ -163,24 +185,18 @@ describe('getSessionsPage', () => {
           }],
         },
       ],
-      session_participant: [{ data: [{ session_id: 's11', player_id: 'alice', final_chips: 3000 }] }],
-      buy_in: [{ data: [{ session_id: 's11', player_id: 'alice', amount: 2000 }] }],
-      player: [{ data: [{ id: 'alice', name: 'Alice' }] }],
     })
 
     const result = await getSessionsPage('g1', 2)
 
-    const [openCountQuery, settledCountQuery, settledQuery] = dbMocks.chains.filter(query => query.table === 'session')
+    const [openCountQuery, settledCountQuery, settledQuery] = dbMocks.chains
     expect(openCountQuery.eq).toHaveBeenCalledWith('status', 'OPEN')
     expect(openCountQuery.range).not.toHaveBeenCalled()
     expect(settledCountQuery.eq).toHaveBeenCalledWith('status', 'SETTLED')
     expect(settledCountQuery.range).not.toHaveBeenCalled()
-    expect(settledQuery.range).toHaveBeenCalledWith(8, 17)
-    expect(settledQuery.order.mock.calls).toEqual([
-      ['date', { ascending: false }],
-      ['ended_at', { ascending: false, nullsFirst: false }],
-      ['id', { ascending: false }],
-    ])
+    expect(settledQuery.gte).toHaveBeenCalledWith('position', 9)
+    expect(settledQuery.lte).toHaveBeenCalledWith('position', 18)
+    expect(settledQuery.order).toHaveBeenCalledWith('position')
     expect(result).toMatchObject({
       page: 2,
       page_size: 10,
@@ -190,30 +206,14 @@ describe('getSessionsPage', () => {
     })
   })
 
-  it('returns every tied POG in stable player ID order', async () => {
+  it('passes through all tied winners without loading individual buy-ins', async () => {
+    const winners = [{ name: 'Z', player_id: 'player-a' }, { name: 'A', player_id: 'player-b' }]
     mockQueryResponses({
-      session: [
-        { data: null, count: 0 },
-        { data: null, count: 1 },
-        { data: [{ id: 's1', date: '2026-08-01', description: null, exchange_rate: 40, status: 'SETTLED', started_at: null }] },
-      ],
-      session_participant: [{ data: [
-        { session_id: 's1', player_id: 'player-b', final_chips: 4000 },
-        { session_id: 's1', player_id: 'player-a', final_chips: 3000 },
-      ] }],
-      buy_in: [{ data: [
-        { session_id: 's1', player_id: 'player-b', amount: 2000 },
-        { session_id: 's1', player_id: 'player-a', amount: 1000 },
-      ] }],
-      player: [{ data: [
-        { id: 'player-b', name: 'A', created_at: '2026-01-01' },
-        { id: 'player-a', name: 'Z', created_at: '2026-01-01' },
-      ] }],
+      session: [{ data: null, count: 0 }, { data: null, count: 1 }],
+      chipindex_session_list: [{ data: [{ id: 's1', winners, player_count: 2 }] }],
     })
-
-    const result = await getSessionsPage('g1')
-
-    expect(result.sessions[0].winners).toEqual([{ name: 'Z', player_id: 'player-a' }, { name: 'A', player_id: 'player-b' }])
+    expect((await getSessionsPage('g1')).sessions[0].winners).toEqual(winners)
+    expect(dbMocks.chains).toHaveLength(3)
   })
 })
 
@@ -249,88 +249,67 @@ describe('player ordering', () => {
   })
 })
 
-describe('getLeaderboardData', () => {
-  it('builds sessions and players from one settled-session result scan', async () => {
-    mockQueryResponses({
-      session: [{ data: [{ id: 's1', date: '2026-01-10', ended_at: '2026-01-10T14:00:00Z', exchange_rate: 40 }] }],
-      group_player: [{ data: [{
-        id: 'gp-active', group_id: 'g1', player_id: 'active', created_at: '2026-01-01', updated_at: '2026-01-01', deleted_at: null,
-      }] }],
-      player: [
-        { data: [{ id: 'active', name: 'Active', created_at: '2026-01-01' }] },
-        { data: [{ id: 'alice', name: 'Alice', created_at: '2025-01-01' }] },
-      ],
-      session_participant: [{
-        data: [
-          { session_id: 's1', player_id: 'alice', final_chips: 5000 },
-          { session_id: 's1', player_id: 'active', final_chips: 0 },
-        ],
-      }],
-      buy_in: [{
-        data: [{ session_id: 's1', player_id: 'alice', amount: 2500 }],
-      }],
-    })
-
-    const data = await getLeaderboardData('g1')
-
-    expect(dbMocks.chains.filter(query => query.table === 'session')).toHaveLength(1)
-    expect(dbMocks.chains.find(query => query.table === 'session')?.select).toHaveBeenCalledWith('id, date, exchange_rate, ended_at')
-    expect(dbMocks.chains.filter(query => query.table === 'session_participant')).toHaveLength(1)
-    expect(data.players.map(player => player.id)).toEqual(['alice', 'active'])
-    expect(data.sessions).toEqual([
-      {
-        id: 's1',
-        date: '2026-01-10',
-        ended_at: '2026-01-10T14:00:00Z',
-        exchange_rate: 40,
-        session_entries: [{
-          player_id: 'alice',
-          chips: 2500,
-          final_chips: 5000,
-          total_buyin: 2500,
-          buy_in_count: 1,
-        }, {
-          player_id: 'active',
-          chips: 0,
-          final_chips: 0,
-          total_buyin: 0,
-          buy_in_count: 0,
-        }],
-      },
+describe('leaderboard reads', () => {
+  it('loads totals without history and handles players with zero games', async () => {
+    mockQueryResponses({ chipindex_standings: [{ data: [
+      { id: 'alice', total_yuan: 1.2551, sessions_played: 4, wins: 1 },
+      { id: 'new', total_yuan: 0, sessions_played: 0, wins: 0 },
+    ] }] })
+    expect(await getStandings('g1')).toMatchObject([
+      { player: { id: 'alice' }, total_yuan: 1.26, win_rate: 0.25 },
+      { player: { id: 'new' }, win_rate: 0 },
     ])
+    expect(dbMocks.chains).toHaveLength(1)
+    expect(dbMocks.chains[0].eq).toHaveBeenCalledWith('group_id', 'g1')
+  })
+
+  it('loads totals and more than one page of history from a single snapshot', async () => {
+    const sessions = Array.from({ length: 1001 }, (_, id) => ({ id, exchange_rate: null, session_entries: [] }))
+    const standings = [{ id: 'alice', total_chips: 40, total_yuan: 1, sessions_played: 2, wins: 1, pog_count: 1 }]
+    mockQueryResponses({ chipindex_history: [{ data: { standings, sessions } }] })
+    const data = await getLeaderboardData('g1')
+    expect(data.sessions).toHaveLength(1001)
+    expect(data.sessions[0].exchange_rate).toBe(40)
+    expect(data.standings[0]).toMatchObject({ player: { id: 'alice' }, win_rate: 0.5 })
+    expect(dbMocks.chains).toHaveLength(1)
+    expect(dbMocks.chains[0].eq).toHaveBeenCalledWith('group_id', 'g1')
   })
 })
 
 describe('getSessionPageData', () => {
+  it('falls back to a route refresh after a committed write if the session has settled', async () => {
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', status: 'SETTLED', participants: [], buy_ins: [],
+    } }] })
+    expect(await getOpenSnapshot('g1', 's1')).toBeNull()
+    expect(dbMocks.chains[0].eq.mock.calls).toEqual([['group_id', 'g1'], ['id', 's1']])
+  })
+
   it('includes buy-ins beyond the first database page in the event log', async () => {
     const start = '2026-11-25T12:00:00Z'
     const buys = Array.from({ length: 1001 }, (_, i) => ({
       id: String(i), player_id: 'alice', amount: 2000, created_at: '2026-11-25T13:00:00Z',
     }))
-    mockQueryResponses({
-      session: [{ data: { id: 's1', started_at: start, ended_at: null, status: 'OPEN' } }],
-      session_participant: [{ data: [{ player_id: 'alice', created_at: start, settled_at: null, final_chips: null }] }],
-      buy_in: [{ data: buys.slice(0, 1000) }, { data: buys.slice(1000) }],
-      player: [{ data: [{ id: 'alice', name: 'Alice' }] }],
-    })
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', started_at: start, ended_at: null, status: 'OPEN',
+      participants: [{ player_id: 'alice', name: 'Alice', created_at: start, settled_at: null, final_chips: null }],
+      buy_ins: buys,
+    } }] })
     const page = await getSessionPageData('g1', 's1')
     expect(page?.events).toHaveLength(1002)
     expect(page?.events).toContainEqual({ id: '1000', player: { id: 'alice', name: 'Alice' }, time: buys[1000].created_at, text: 'Alice bought in for 2,000 chips.' })
-    expect(dbMocks.chains.filter(q => q.table === 'buy_in').map(q => q.range.mock.calls[0])).toEqual([[0, 999], [1000, 1999]])
+    expect(dbMocks.chains).toHaveLength(1)
   })
 
   it('exposes frozen final chips and participant settlement time for an open session', async () => {
-    mockQueryResponses({
-      session: [{ data: { id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN' } }],
-      session_participant: [{ data: [{ id: 'part-1', player_id: 'alice', final_chips: 5600, settled_at: '2026-08-19T14:36:00Z', created_at: '2026-08-19T12:00:00Z' }] }],
-      buy_in: [{ data: [{ id: 'buy-1', player_id: 'alice', amount: 4000, created_at: '2026-08-19T12:00:00Z' }] }],
-      player: [{ data: [{ id: 'alice', name: 'Alice' }] }],
-    })
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN',
+      participants: [{ id: 'part-1', player_id: 'alice', final_chips: 5600, settled_at: '2026-08-19T14:36:00Z', created_at: '2026-08-19T12:00:00Z' }],
+      buy_ins: [{ id: 'buy-1', player_id: 'alice', amount: 4000, created_at: '2026-08-19T12:00:00Z' }],
+    } }] })
 
     const result = await getSessionPageData('g1', 's1')
 
-    expect(dbMocks.chains.find(query => query.table === 'session_participant')?.select)
-      .toHaveBeenCalledWith('id, player_id, final_chips, settled_at, created_at')
     expect(result).toMatchObject({
       status: 'OPEN',
       session: {
@@ -344,27 +323,19 @@ describe('getSessionPageData', () => {
   })
 
   it('orders live participants by session join time, then player id', async () => {
-    mockQueryResponses({
-      session: [{ data: { id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN' } }],
-      session_participant: [{ data: [
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-19', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'OPEN',
+      participants: [
         { id: 'part-new', player_id: 'new-player', final_chips: null, settled_at: null, created_at: '2026-08-03T00:00:00Z' },
         { id: 'part-b', player_id: 'same-time-b', final_chips: null, settled_at: null, created_at: '2026-08-02T00:00:00Z' },
         { id: 'part-old', player_id: 'old-player', final_chips: null, settled_at: null, created_at: '2026-08-01T00:00:00Z' },
         { id: 'part-a', player_id: 'same-time-a', final_chips: null, settled_at: null, created_at: '2026-08-02T00:00:00Z' },
-      ] }],
-      buy_in: [{ data: [] }],
-      player: [{ data: [
-        { id: 'new-player', name: 'New' },
-        { id: 'same-time-b', name: 'A' },
-        { id: 'old-player', name: 'Old' },
-        { id: 'same-time-a', name: 'Z' },
-      ] }],
-    })
+      ],
+      buy_ins: [],
+    } }] })
 
     const result = await getSessionPageData('g1', 's1')
 
-    expect(dbMocks.chains.find(query => query.table === 'player')?.select)
-      .toHaveBeenCalledWith('id, name')
     expect(result?.status).toBe('OPEN')
     if (result?.status !== 'OPEN') throw new Error('Expected an open session')
     expect(result.session.participants.map(participant => participant.player_id)).toEqual([
@@ -376,18 +347,15 @@ describe('getSessionPageData', () => {
   })
 
   it('loads a settled session once and only fetches names for its participants', async () => {
-    mockQueryResponses({
-      session: [{ data: { id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED' } }],
-      session_participant: [{ data: [{ id: 'part-1', player_id: 'alice', final_chips: 6000, settled_at: '2026-08-08T09:45:00Z' }] }],
-      buy_in: [{ data: [{ id: 'buy-1', player_id: 'alice', amount: 2000, created_at: '2026-08-08T06:59:27Z' }] }],
-      player: [{ data: [{ id: 'alice', name: 'Alice' }] }],
-    })
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED',
+      participants: [{ id: 'part-1', player_id: 'alice', name: 'Alice', final_chips: 6000, settled_at: '2026-08-08T09:45:00Z' }],
+      buy_ins: [{ id: 'buy-1', player_id: 'alice', amount: 2000, created_at: '2026-08-08T06:59:27Z' }],
+    } }] })
 
     const result = await getSessionPageData('g1', 's1')
 
-    expect(dbMocks.chains.filter(query => query.table === 'session')).toHaveLength(1)
-    expect(dbMocks.chains.find(query => query.table === 'player')?.in)
-      .toHaveBeenCalledWith('id', ['alice'])
+    expect(dbMocks.chains).toHaveLength(1)
     expect(result).toMatchObject({
       status: 'SETTLED',
       session: {
@@ -404,27 +372,21 @@ describe('getSessionPageData', () => {
   })
 
   it('orders settled participants by net descending, then player id', async () => {
-    mockQueryResponses({
-      session: [{ data: { id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'SETTLED' } }],
-      session_participant: [{ data: [
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000, started_at: null, status: 'SETTLED',
+      participants: [
         { id: 'part-low', player_id: 'low-player', final_chips: 1000, settled_at: '2026-08-08T10:00:00Z' },
         { id: 'part-b', player_id: 'same-net-b', final_chips: 4000, settled_at: '2026-08-08T10:00:00Z' },
         { id: 'part-high', player_id: 'high-player', final_chips: 6000, settled_at: '2026-08-08T10:00:00Z' },
         { id: 'part-a', player_id: 'same-net-a', final_chips: 3000, settled_at: '2026-08-08T10:00:00Z' },
-      ] }],
-      buy_in: [{ data: [
+      ],
+      buy_ins: [
         { id: 'buy-low', player_id: 'low-player', amount: 2000, created_at: '2026-08-08T09:00:00Z' },
         { id: 'buy-b', player_id: 'same-net-b', amount: 2000, created_at: '2026-08-08T09:00:00Z' },
         { id: 'buy-high', player_id: 'high-player', amount: 2000, created_at: '2026-08-08T09:00:00Z' },
         { id: 'buy-a', player_id: 'same-net-a', amount: 1000, created_at: '2026-08-08T09:00:00Z' },
-      ] }],
-      player: [{ data: [
-        { id: 'low-player', name: 'Low', created_at: '2026-08-04T00:00:00Z' },
-        { id: 'same-net-b', name: 'A', created_at: '2026-08-03T00:00:00Z' },
-        { id: 'high-player', name: 'High', created_at: '2026-08-02T00:00:00Z' },
-        { id: 'same-net-a', name: 'Z', created_at: '2026-08-01T00:00:00Z' },
-      ] }],
-    })
+      ],
+    } }] })
 
     const result = await getSessionPageData('g1', 's1')
 
@@ -441,18 +403,15 @@ describe('getSessionPageData', () => {
 
 describe('getSessionForEdit', () => {
   it('returns editable buy-in and session end times without leaking settlement metadata', async () => {
-    mockQueryResponses({
-      session: [{ data: {
-        id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000,
-        started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED',
-      } }],
-      session_participant: [{ data: [{
+    mockQueryResponses({ chipindex_snapshot: [{ data: {
+      id: 's1', date: '2026-08-08', description: null, exchange_rate: 40, buy_in_unit: 2000,
+      started_at: '2026-08-08T09:00:00Z', ended_at: '2026-08-08T10:00:00Z', status: 'SETTLED',
+      participants: [{
         id: 'part-1', player_id: 'alice', final_chips: 3500,
         settled_at: '2026-08-08T09:45:00Z', created_at: '2026-08-08T09:01:00Z',
-      }] }],
-      buy_in: [{ data: [{ id: 'buy-1', player_id: 'alice', amount: 2000, created_at: '2026-08-08T09:01:00Z' }] }],
-      player: [{ data: [{ id: 'alice', name: 'Alice' }] }],
-    })
+      }],
+      buy_ins: [{ id: 'buy-1', player_id: 'alice', amount: 2000, created_at: '2026-08-08T09:01:00Z' }],
+    } }] })
 
     await expect(getSessionForEdit('g1', 's1')).resolves.toMatchObject({
       ended_at: '2026-08-08T10:00:00Z',
@@ -465,114 +424,22 @@ describe('getSessionForEdit', () => {
 })
 
 describe('getPlayerDetail', () => {
-  it('returns player settlement details and the session start timestamp', async () => {
+  it('loads only this player’s aggregated results in parallel with identity and membership', async () => {
     mockQueryResponses({
       player: [{ data: { id: 'alice', name: 'Alice' } }],
-      group_player: [{ data: {
-        id: 'gp-alice',
-        group_id: 'g1',
-        player_id: 'alice',
-        created_at: '2026-01-01',
-        updated_at: '2026-01-01',
-        deleted_at: null,
-      } }],
-      session_participant: [
-        { data: [{ session_id: 's1' }] },
-        { data: [{ session_id: 's1', player_id: 'alice', final_chips: 5000 }] },
-      ],
-      session: [
-        { data: [{ id: 's1' }] },
-        { data: [{
-          id: 's1',
-          date: '2026-01-10',
-          description: 'first game',
-          exchange_rate: 40,
-          ended_at: '2026-01-10T14:00:00Z',
-        }] },
-      ],
-      buy_in: [{
-        data: [
-          { session_id: 's1', player_id: 'alice', amount: 2000 },
-          { session_id: 's1', player_id: 'alice', amount: 500 },
-        ],
-      }],
+      group_player: [{ data: null }],
+      chipindex_player_results: [{ data: [{
+        session_id: 's1', final_chips: 3501, chips: 2500, total_buyin: 1001, buy_in_count: 1001,
+        date: '2026-01-10', description: 'first game', exchange_rate: 40,
+        ended_at: '2026-01-10T14:00:00Z', is_pog: true,
+      }] }],
     })
-
     const detail = await getPlayerDetail('g1', 'alice')
-
-    const sessionQuery = dbMocks.chains.filter(query => query.table === 'session')[1]!
-    expect(sessionQuery.select).toHaveBeenCalledWith('id, date, description, exchange_rate, ended_at')
-    expect(detail).toEqual({
-      id: 'alice',
-      name: 'Alice',
-      group_player: {
-        id: 'gp-alice',
-        group_id: 'g1',
-        player_id: 'alice',
-        created_at: '2026-01-01',
-        updated_at: '2026-01-01',
-        deleted_at: null,
-      },
-      entries: [{
-        session_id: 's1',
-        chips: 2500,
-        final_chips: 5000,
-        total_buyin: 2500,
-        buy_in_count: 2,
-        sessions: {
-          id: 's1',
-          date: '2026-01-10',
-          description: 'first game',
-          exchange_rate: 40,
-          ended_at: '2026-01-10T14:00:00Z',
-          session_entries: [{
-            player_id: 'alice',
-            chips: 2500,
-            final_chips: 5000,
-            total_buyin: 2500,
-            buy_in_count: 2,
-          }],
-        },
-      }],
-    })
-  })
-
-  it('includes buy-ins beyond the first Data API result page', async () => {
-    const firstPage = Array.from({ length: 1000 }, () => ({
-      session_id: 's1',
-      player_id: 'alice',
-      amount: 1,
-    }))
-
-    mockQueryResponses({
-      player: [{ data: { id: 'alice', name: 'Alice' } }],
-      group_player: [{ data: { deleted_at: null } }],
-      session_participant: [
-        { data: [{ session_id: 's1' }] },
-        { data: [{ session_id: 's1', player_id: 'alice', final_chips: 1001 }] },
-      ],
-      session: [
-        { data: [{ id: 's1' }] },
-        { data: [{
-          id: 's1',
-          date: '2026-01-10',
-          description: null,
-          exchange_rate: 40,
-          ended_at: '2026-01-10T14:00:00Z',
-        }] },
-      ],
-      buy_in: [
-        { data: firstPage },
-        { data: [{ session_id: 's1', player_id: 'alice', amount: 1 }] },
-      ],
-    })
-
-    const detail = await getPlayerDetail('g1', 'alice')
-
+    expect(dbMocks.chains).toHaveLength(3)
+    expect(dbMocks.chains[2].eq.mock.calls).toEqual([['group_id', 'g1'], ['player_id', 'alice']])
     expect(detail?.entries[0]).toMatchObject({
-      chips: 0,
-      total_buyin: 1001,
-      buy_in_count: 1001,
+      chips: 2500, total_buyin: 1001, buy_in_count: 1001,
+      sessions: { id: 's1', is_pog: true, ended_at: '2026-01-10T14:00:00Z' },
     })
   })
 })

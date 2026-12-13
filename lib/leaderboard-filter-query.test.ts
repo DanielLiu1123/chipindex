@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { readLeaderboardFilters, updateLeaderboardFilterQuery } from './leaderboard-filter-query'
+import { needsLeaderboardHistory, readLeaderboardFilters, updateLeaderboardFilterQuery } from './leaderboard-filter-query'
 
 it('resolves presets at opening time rather than persisting their old ranges', () => {
   const query = new URLSearchParams('period=month&start=2026-11-01&end=2026-11-30')
@@ -37,4 +37,14 @@ it('updates each filter independently without rewriting the other parameters', (
   expect(date.get('start')).toBeNull()
   expect(date.get('end')).toBeNull()
   expect(date.get('other')).toBe('keep')
+})
+
+it.each([
+  ['period=all', false],
+  ['period=invalid', false],
+  ['period=custom&start=bad', false],
+  ['period=custom&start=2026-01-01&end=2026-02-01', true],
+  ['period=month', true],
+] as const)('preloads only effective date filters for %s', (query, expected) => {
+  expect(needsLeaderboardHistory(new URLSearchParams(query))).toBe(expected)
 })

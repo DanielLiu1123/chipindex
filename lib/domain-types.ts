@@ -46,7 +46,7 @@ export interface PlayerHistorySession {
   description: string | null
   exchange_rate: number
   ended_at: string | null
-  session_entries: ResultEntry[] // all players in the session, for POG computation
+  is_pog: boolean
 }
 
 export interface LiveSessionData {
@@ -134,25 +134,12 @@ export interface SessionRow {
   winners: Array<{ name: string; player_id: string }>
 }
 
-export interface LeaderboardData {
-  players: Player[]
-  sessions: LeaderboardSessionRow[]
-}
-
 export interface LeaderboardSessionRow {
   id: string
   date: string
   ended_at: string | null
   exchange_rate: number
-  session_entries: ResultEntry[]
-}
-
-export interface ResultEntry {
-  player_id: string
-  chips: number
-  final_chips: number | null
-  total_buyin: number
-  buy_in_count: number
+  session_entries: Array<{ player_id: string; chips: number }>
 }
 
 export type EventPlayer = Pick<Player, 'id' | 'name'>
@@ -163,6 +150,12 @@ export type SessionEvent = { id: string; time: string } & (
   | { text: string; player?: EventPlayer }
 )
 
+export interface LiveSnapshot {
+  status: 'OPEN'
+  events: SessionEvent[]
+  session: LiveSessionData
+}
+
 export type SessionPageData =
-  | { status: 'OPEN'; events: SessionEvent[]; session: LiveSessionData }
+  | LiveSnapshot
   | { status: 'SETTLED'; events: SessionEvent[]; session: SessionDetail }

@@ -11,7 +11,8 @@ import ValueUnitControl from '@/components/ValueUnitControl'
 import { Table2, ChartNoAxesCombined, Plus } from 'lucide-react'
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
-import { filterLowActivityPlayers } from '@/lib/stats'
+import { useLeaderboardHistory } from '@/lib/use-leaderboard-history'
+import { filterLowActivityPlayers, type PlayerStats } from '@/lib/stats'
 import dynamic from 'next/dynamic'
 import {
   leaderboardStatsForRange,
@@ -20,8 +21,8 @@ import {
 } from '@/lib/leaderboard'
 import LeaderboardDateFilter from '@/components/LeaderboardDateFilter'
 import { useSearchParams } from 'next/navigation'
-import { readLeaderboardFilters, updateLeaderboardFilterQuery, type LeaderboardFilters } from '@/lib/leaderboard-filter-query'
-import type { LeaderboardSessionRow, Player } from '@/lib/domain-types'
+import { isRelativePeriod, readLeaderboardFilters, updateLeaderboardFilterQuery, type LeaderboardFilters } from '@/lib/leaderboard-filter-query'
+import type { LeaderboardSessionRow } from '@/lib/domain-types'
 import { useBrowserReady } from '@/lib/use-browser-ready'
 import { LeaderboardSkeleton } from '@/components/PageSkeleton'
 
@@ -31,8 +32,8 @@ const LeaderboardChart = dynamic(() => import('@/components/LeaderboardChart'), 
 
 interface Props {
   groupId: string
-  players: Player[]
-  sessions: LeaderboardSessionRow[]
+  standings: PlayerStats[]
+  sessions?: LeaderboardSessionRow[]
 }
 
 export default function LeaderboardView(props: Props) {
@@ -41,7 +42,7 @@ export default function LeaderboardView(props: Props) {
   const filters = useMemo(() => {
     const period = searchParams.get('period')
     // Relative dates must never be resolved using the server's local timezone.
-    if (!ready && (period === 'month' || period === 'last-month' || period === 'year')) return null
+    if (!ready && isRelativePeriod(period)) return null
     return readLeaderboardFilters(searchParams)
   }, [searchParams, ready])
 
@@ -50,11 +51,16 @@ export default function LeaderboardView(props: Props) {
     : <LeaderboardSkeleton />
 }
 
-function LeaderboardContent({ groupId, players, sessions, filters }: Props & { filters: LeaderboardFilters }) {
+function LeaderboardContent(props: Props & { filters: LeaderboardFilters }) {
+  const { groupId, filters } = props
   const [view, setView] = useState<'table' | 'chart'>('table')
   const [chartMode, setChartMode] = useState<'chips' | 'cny'>('cny')
   const [sort, setSort] = useState(defaultLeaderboardSort)
   const { filter, hideLowActivity } = filters
+
+  const history = useLeaderboardHistory(props, view === 'chart' || filter.period !== 'all')
+  const { standings, sessions } = history.status === 'ready' ? history : props
+  const players = useMemo(() => standings.map(row => row.player), [standings])
 
   function updateFilters(patch: Partial<LeaderboardFilters>) {
     const url = new URL(window.location.href)
@@ -65,19 +71,56 @@ function LeaderboardContent({ groupId, players, sessions, filters }: Props & { f
   const start = range?.start
   const end = range?.end
   const ranged = useMemo(
-    () => leaderboardStatsForRange(players, sessions, start && end ? { start, end } : null),
-    [players, sessions, start, end],
+    () => sessions && start && end
+      ? leaderboardStatsForRange(players, sessions, { start, end })
+      : { stats: standings, sessions: sessions ?? [] },
+    [players, sessions, standings, start, end],
   )
   const stats = useMemo(
     () => hideLowActivity ? filterLowActivityPlayers(ranged.stats).visibleStats : ranged.stats,
     [ranged.stats, hideLowActivity],
   )
-  const emptyRange = range !== null && ranged.sessions.length === 0
+  const emptyRange = history.status === 'ready' && range !== null && ranged.sessions.length === 0
 
   const chartData = useMemo(
     () => view === 'chart' && ranged.sessions.length >= 2 ? buildChartData(ranged.sessions, stats, chartMode) : null,
     [view, ranged.sessions, stats, chartMode],
   )
+
+  function renderResults() {
+    if (history.status === 'failed') {
+      return <Button variant="outline" onClick={history.retry}>Retry loading history</Button>
+    }
+    if (emptyRange) {
+      return <p className="py-12 text-center text-xs text-muted-foreground tracking-normal">NO SESSIONS</p>
+    }
+    if (view === 'table') {
+      return history.status === 'loading'
+        ? <LeaderboardSkeleton />
+        : <LeaderboardTable groupId={groupId} stats={stats} sort={sort} onSort={setSort} />
+    }
+
+    // Mount the dynamic component while the data loads to avoid a waterfall.
+    return (
+      <div className="surface">
+        <div className="flex justify-end px-2 mb-4">
+          <ValueUnitControl value={chartMode} onValueChange={setChartMode} />
+        </div>
+        {history.status === 'ready' && !chartData ? (
+          <p className="text-muted-foreground text-xs tracking-normal px-2">
+            NEED AT LEAST 2 SESSIONS TO SHOW CHART.
+          </p>
+        ) : (
+          <LeaderboardChart
+            key={`${start ?? ''}:${end ?? ''}:${hideLowActivity}`}
+            data={chartData}
+            players={stats.map(stat => stat.player)}
+            mode={chartMode}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <>
@@ -110,33 +153,7 @@ function LeaderboardContent({ groupId, players, sessions, filters }: Props & { f
         </Label>
       </div>
 
-      {emptyRange && (
-        <p className="py-12 text-center text-xs text-muted-foreground tracking-normal">
-          NO SESSIONS
-        </p>
-      )}
-      {!emptyRange && view === 'table' && (
-        <LeaderboardTable groupId={groupId} stats={stats} sort={sort} onSort={setSort} />
-      )}
-      {!emptyRange && view === 'chart' && (
-        <div className="surface">
-          <div className="flex justify-end px-2 mb-4">
-            <ValueUnitControl value={chartMode} onValueChange={setChartMode} />
-          </div>
-          {chartData === null ? (
-            <p className="text-muted-foreground text-xs tracking-normal px-2">
-              NEED AT LEAST 2 SESSIONS TO SHOW CHART.
-            </p>
-          ) : (
-            <LeaderboardChart
-              key={`${start ?? ''}:${end ?? ''}:${hideLowActivity}`}
-              data={chartData}
-              players={stats.map(stat => stat.player)}
-              mode={chartMode}
-            />
-          )}
-        </div>
-      )}
+      {renderResults()}
     </>
   )
 }

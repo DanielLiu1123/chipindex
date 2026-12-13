@@ -5,10 +5,22 @@ export interface LeaderboardFilters {
   hideLowActivity: boolean
 }
 
-export function readLeaderboardFilters(query: Pick<URLSearchParams, 'get'>, now = new Date()): LeaderboardFilters {
+type Query = Pick<URLSearchParams, 'get'>
+
+export function isRelativePeriod(period: string | null) {
+  return period === 'month' || period === 'last-month' || period === 'year'
+}
+
+// Only determine whether a series is needed on the server. Resolve relative
+// dates in the browser, including when the server's timezone differs.
+export function needsLeaderboardHistory(query: Query): boolean {
+  return isRelativePeriod(query.get('period')) || readLeaderboardFilters(query).filter.period !== 'all'
+}
+
+export function readLeaderboardFilters(query: Query, now = new Date()): LeaderboardFilters {
   const period = query.get('period')
   let filter: LeaderboardFilter = { period: 'all' }
-  if (period === 'month' || period === 'last-month' || period === 'year') {
+  if (isRelativePeriod(period)) {
     filter = { period, range: presetLeaderboardRange(period, now) }
   } else if (period === 'custom') {
     const range = { start: query.get('start') ?? '', end: query.get('end') ?? '' }

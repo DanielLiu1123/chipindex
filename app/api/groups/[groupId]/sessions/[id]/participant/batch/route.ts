@@ -1,9 +1,4 @@
-import { withAuth } from '@/lib/http'
+import { batchBuyInHandler } from '@/lib/batch-buy-in-handler'
 import { addBatchParticipants } from '@/lib/buy-in-mutations'
-import { parseBatchBuyInCommand, readCommand } from '@/lib/commands'
 
-export const POST = withAuth(async (req, { params }: { params: Promise<{ groupId: string; id: string }> }) => {
-  const { groupId, id } = await params
-  const command = await readCommand(req, parseBatchBuyInCommand)
-  return Response.json(await addBatchParticipants(groupId, id, command), { status: 201 })
-})
+export const POST = batchBuyInHandler(addBatchParticipants)

@@ -13,6 +13,8 @@ import userEvent from '@testing-library/user-event'
 import LiveSession from '../components/LiveSession'
 import {
   ApiClientError,
+  addBatchBuyIn,
+  readLiveSnapshot,
   updateSession,
   cashOutSessionParticipant,
   removeSessionParticipant,
@@ -24,6 +26,8 @@ const nav = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav }))
 vi.mock('./client', async (original) => ({
   ...(await original<typeof import('./client')>()),
+  addBatchBuyIn: vi.fn(),
+  readLiveSnapshot: vi.fn(async () => ({ snapshot: null })),
   cashOutSessionParticipant: vi.fn(),
   removeSessionParticipant: vi.fn(),
   revokeBuyIn: vi.fn(),
@@ -114,13 +118,7 @@ it('keeps failed removal in its confirmation and restores actions after retry', 
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(nav.refresh).toHaveBeenCalledOnce()
   expect(removeSessionParticipant).toHaveBeenCalledTimes(2)
-  expect(
-    (
-      screen.getByRole('button', {
-        name: 'SETTLE',
-      }) as HTMLButtonElement
-    ).disabled,
-  ).toBe(false)
+  await waitFor(() => expect((screen.getByRole('button', { name: 'SETTLE' }) as HTMLButtonElement).disabled).toBe(false))
 })
 it('keeps settlement values after an unbalanced response and explicitly force-settles', async () => {
   vi.mocked(settleSession)
@@ -310,4 +308,53 @@ it('drops removed players from an open filter when session events refresh', asyn
 
   rerender(<LiveSession {...props} events={[start]} />)
   expect(screen.getByText('Session started.')).toBeTruthy()
+})
+
+
+it('uses a confirmed batch snapshot until the next server render', async () => {
+  vi.mocked(addBatchBuyIn).mockImplementation(async (_, __, command) => ({
+    count: 1,
+    snapshot: {
+      status: 'OPEN', events: [],
+      session: { ...session, participants: [{
+        ...session.participants[0], total_buyin: 4000,
+        buy_ins: [...session.participants[0].buy_ins, {
+          ...command.entries[0], amount: 2000, created_at: '2026-09-22T09:00:00Z',
+        }],
+      }] },
+    },
+  }))
+  const view = mount()
+  click('+ BUY IN')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Alice' }))
+  fireEvent.submit(screen.getByRole('dialog').querySelector('form')!)
+  await screen.findByText('4,000')
+  expect(nav.refresh).not.toHaveBeenCalled()
+  view.rerender(<LiveSession groupId="g1" session={{ ...session }} allPlayers={[]} />)
+  expect(screen.queryByText('4,000')).toBeNull()
+})
+
+it('applies the confirmed snapshot after removing a participant', async () => {
+  vi.mocked(readLiveSnapshot).mockResolvedValueOnce({
+    snapshot: { status: 'OPEN', events: [], session: { ...session, participants: [] } },
+  })
+  mount()
+  click('remove player')
+  click('REMOVE')
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(readLiveSnapshot).toHaveBeenCalledExactlyOnceWith('g1', 's1')
+  expect(screen.queryByText('Alice')).toBeNull()
+  expect(nav.refresh).not.toHaveBeenCalled()
+})
+
+it('refreshes after a mismatched snapshot without replaying the removal', async () => {
+  vi.mocked(readLiveSnapshot).mockResolvedValueOnce({
+    snapshot: { status: 'OPEN', events: [], session: { ...session, id: 's2', participants: [] } },
+  })
+  mount()
+  click('remove player')
+  click('REMOVE')
+  await waitFor(() => expect(nav.refresh).toHaveBeenCalledOnce())
+  expect(removeSessionParticipant).toHaveBeenCalledOnce()
+  expect(screen.getByText('Alice')).toBeTruthy()
 })

@@ -4,9 +4,6 @@ import type { LeaderboardSessionRow, PlayerDetail } from '@/lib/domain-types'
 import { compareSettledSessionsOldestFirst } from './session-order'
 import { netChips, toCny } from '@/lib/settlement'
 
-// All derived statistics live here: POG / wins / cumulative totals.
-// queries.ts is responsible for reading; this file is responsible for computing.
-
 export interface PlayerStats {
   player: Player
   total_chips: number
@@ -35,44 +32,41 @@ export function filterLowActivityPlayers(stats: PlayerStats[]): LeaderboardActiv
   }
 }
 
+type PlayerTotals = Omit<PlayerStats, 'win_rate'>
+
+// Apply identical rounding and tie breaks to SQL totals and calendar ranges.
+export function rankPlayers(totals: PlayerTotals[]): PlayerStats[] {
+  return totals.map(row => ({
+    ...row,
+    total_yuan: Math.round(row.total_yuan * 100) / 100,
+    win_rate: row.sessions_played ? row.wins / row.sessions_played : 0,
+  })).sort((a, b) => b.total_yuan - a.total_yuan || b.total_chips - a.total_chips
+    || a.player.id.localeCompare(b.player.id))
+}
+
 // Home leaderboard: sorted by CNY → chips → player id
 export function computeLeaderboardStats(players: Player[], sessions: LeaderboardSessionRow[]): PlayerStats[] {
   const sessionTop = new Map<string, string[]>()
   for (const s of sessions) sessionTop.set(s.id, pogPlayerIds(s.session_entries))
 
-  return players
-    .map(player => {
-      let total_chips = 0
-      let total_yuan = 0
-      let sessions_played = 0
-      let wins = 0
-      let pog_count = 0
-
-      for (const s of sessions) {
-        const entry = s.session_entries.find(e => e.player_id === player.id)
-        if (!entry) continue
-        sessions_played++
-        total_chips += entry.chips
-        if (entry.chips > 0) wins++
-        total_yuan += entry.chips / s.exchange_rate
-        if (sessionTop.get(s.id)?.includes(player.id)) pog_count++
-      }
-
-      return {
-        player,
-        total_chips,
-        total_yuan: Math.round(total_yuan * 100) / 100,
-        sessions_played,
-        wins,
-        win_rate: sessions_played > 0 ? wins / sessions_played : 0,
-        pog_count,
-      }
-    })
-    .sort((a, b) => {
-      if (b.total_yuan !== a.total_yuan) return b.total_yuan - a.total_yuan
-      if (b.total_chips !== a.total_chips) return b.total_chips - a.total_chips
-      return a.player.id.localeCompare(b.player.id)
-    })
+  const totals = players.map(player => {
+    let total_chips = 0
+    let total_yuan = 0
+    let sessions_played = 0
+    let wins = 0
+    let pog_count = 0
+    for (const s of sessions) {
+      const entry = s.session_entries.find(e => e.player_id === player.id)
+      if (!entry) continue
+      sessions_played++
+      total_chips += entry.chips
+      if (entry.chips > 0) wins++
+      total_yuan += entry.chips / s.exchange_rate
+      if (sessionTop.get(s.id)?.includes(player.id)) pog_count++
+    }
+    return { player, total_chips, total_yuan, sessions_played, wins, pog_count }
+  })
+  return rankPlayers(totals)
 }
 
 export interface CandlePoint {
@@ -132,7 +126,7 @@ export function computePlayerHistory(detail: PlayerDetail): PlayerHistory {
     cumulative = chipsCandle.close
     cumulativeCny = cnyCandle.close
     if (effectiveNet > 0) wins++
-    if (pogPlayerIds(e.sessions.session_entries.map(entry => ({ player_id: entry.player_id, chips: netChips(entry.final_chips, entry.total_buyin) }))).includes(detail.id)) pogCount++
+    if (e.sessions.is_pog) pogCount++
 
     return {
       date: e.sessions.date,

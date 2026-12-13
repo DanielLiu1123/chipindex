@@ -5,6 +5,8 @@ import { GENERIC_ERROR_MESSAGE } from './error-message'
 
 import type {
   BatchBuyInCommand,
+  BatchBuyInResponse,
+  LeaderboardData,
   CashOutParticipantCommand,
   GroupPlayerCommand,
   ImportSessionCommand,
@@ -14,7 +16,7 @@ import type {
   StartSessionCommand,
   UpdateSessionCommand,
 } from './contracts'
-import type { Group, GroupPlayer, Player } from '@/lib/domain-types'
+import type { Group, GroupPlayer, Player, LiveSnapshot } from '@/lib/domain-types'
 
 export class ApiClientError extends Error {
   status: number
@@ -30,11 +32,12 @@ export class ApiClientError extends Error {
   }
 }
 
-async function request<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T = unknown>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
       method,
+      ...(signal && { signal }),
       ...(body !== undefined
         ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         : {}),
@@ -65,6 +68,9 @@ export const login = (password: string) =>
   request<{ ok: true }>('POST', '/api/auth', { password } satisfies PasswordCommand)
 
 export const logout = () => request<{ ok: true }>('DELETE', '/api/auth')
+
+export const leaderboardHistory = (groupId: string, signal: AbortSignal) =>
+  request<LeaderboardData>('GET', `/api/groups/${groupId}/leaderboard`, undefined, signal)
 
 export const listGroups = () => request<Group[]>('GET', '/api/groups')
 
@@ -99,10 +105,13 @@ export const deleteSession = (groupId: string, sessionId: string) =>
   request<void>('DELETE', `/api/groups/${groupId}/sessions/${sessionId}`)
 
 export const addBatchBuyIn = (groupId: string, sessionId: string, command: BatchBuyInCommand) =>
-  request<{ count: number }>('POST', `/api/groups/${groupId}/sessions/${sessionId}/buyin/batch`, command)
+  request<BatchBuyInResponse>('POST', `/api/groups/${groupId}/sessions/${sessionId}/buyin/batch`, command)
 
 export const addBatchSessionParticipants = (groupId: string, sessionId: string, command: BatchBuyInCommand) =>
-  request<{ count: number }>('POST', `/api/groups/${groupId}/sessions/${sessionId}/participant/batch`, command)
+  request<BatchBuyInResponse>('POST', `/api/groups/${groupId}/sessions/${sessionId}/participant/batch`, command)
+
+export const readLiveSnapshot = (groupId: string, sessionId: string) =>
+  request<{ snapshot: LiveSnapshot | null }>('GET', `/api/groups/${groupId}/sessions/${sessionId}`)
 
 export const revokeBuyIn = (groupId: string, sessionId: string, buyInId: string) =>
   request<void>('DELETE', `/api/groups/${groupId}/sessions/${sessionId}/buyin/${buyInId}`)

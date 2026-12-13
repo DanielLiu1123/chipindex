@@ -382,7 +382,7 @@ describe('player picker through real React and Radix', () => {
     app.reopen()
     await submit()
     expect(save.mock.calls[1][2]).toEqual(first)
-    expect(app.onSaved).toHaveBeenCalledExactlyOnceWith(first)
+    expect(app.onSaved).toHaveBeenCalledExactlyOnceWith(first, null)
   })
   it.each(['buy-in', 'join', 'draft'] as const)(
     'resets %s after success for a fresh next command',

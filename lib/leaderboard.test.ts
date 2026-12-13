@@ -23,9 +23,6 @@ const session = (
     {
       player_id: 'a',
       chips,
-      final_chips: 2000 + chips,
-      total_buyin: 2000,
-      buy_in_count: 1,
     },
   ],
 })

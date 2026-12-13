@@ -42,15 +42,7 @@ function fixture(count: number): PlayerDetail {
         description: null,
         exchange_rate: 40,
         ended_at: null,
-        session_entries: [
-          {
-            player_id: 'p1',
-            chips: 100,
-            final_chips: 2100,
-            total_buyin: 2000,
-            buy_in_count: 1,
-          },
-        ],
+        is_pog: true,
       },
     })),
   }

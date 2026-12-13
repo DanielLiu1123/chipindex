@@ -2,6 +2,7 @@
 
 import PlayerSelectionModal from './PlayerSelectionModal'
 import { addBatchBuyIn, addBatchSessionParticipants } from '@/lib/client'
+import type { LiveSnapshot } from '@/lib/domain-types'
 import type { BatchBuyInCommand } from '@/lib/contracts'
 import type { SelectablePlayer } from '@/lib/player-selection'
 
@@ -14,12 +15,16 @@ interface Props {
   mode?: 'buy-in' | 'join'
   onCreatePlayer?: (name: string) => Promise<SelectablePlayer>
   onClose: () => void
-  onSaved: (command: BatchBuyInCommand) => void
+  onSaved: (command: BatchBuyInCommand, snapshot: LiveSnapshot | null) => void
 }
 
 // Session persistence is an adapter to the shared picker, not a group/draft mode.
 export default function BuyInModal({ groupId, sessionId, unit, mode = 'buy-in', onSaved, ...picker }: Props) {
   const record = mode === 'join' ? addBatchSessionParticipants : addBatchBuyIn
+  async function save(command: BatchBuyInCommand) {
+    const result = await record(groupId, sessionId, command)
+    onSaved(command, result?.snapshot ?? null)
+  }
   return <PlayerSelectionModal {...picker} picker={mode === 'join' ? 'available' : 'session'}
-    action={{ kind: 'buy-in', unit, record: command => record(groupId, sessionId, command), onSaved }} />
+    action={{ kind: 'buy-in', unit, record: save }} />
 }

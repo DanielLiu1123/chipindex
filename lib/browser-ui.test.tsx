@@ -10,6 +10,7 @@ import EditSessionForm from '../components/EditSessionForm'
 import SessionForm from '../components/SessionForm'
 import NewSessionForm from '../components/NewSessionForm'
 import BrowserTime from '../components/BrowserTime'
+import { computeLeaderboardStats } from './stats'
 import LeaderboardView from '../components/LeaderboardView'
 import PlayerNameEditor from '../components/PlayerNameEditor'
 import DeleteSessionButton from '../components/DeleteSessionButton'
@@ -156,7 +157,7 @@ it('hydrates local time without a server/browser mismatch', async () => {
 })
 
 it('preserves sorting button identity and keyboard focus through a sort', () => {
-  render(<LeaderboardView groupId="g1" players={players} sessions={[]} />)
+  render(<LeaderboardView groupId="g1" standings={computeLeaderboardStats(players, [])} />)
   const button = screen.getByRole('button', { name: /^POG/ }); button.focus()
   fireEvent.click(button)
   expect(screen.getByRole('button', { name: /^POG/ })).toBe(button)
