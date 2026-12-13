@@ -1,16 +1,6 @@
 import { pogPlayerIds } from '@/features/chips/session-rules'
 import type { Player } from '@/features/groups/types'
-import type { LeaderboardSessionRow } from './types'
-
-export interface PlayerStats {
-  player: Player
-  total_chips: number
-  total_yuan: number
-  sessions_played: number
-  wins: number
-  win_rate: number
-  pog_count: number
-}
+import type { LeaderboardSessionRow, PlayerStats } from './types'
 
 export interface LeaderboardActivityFilter {
   threshold: number

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { measureTableColumns } from '@/shared/table/measure-table-columns'
-import type { PlayerStats } from './stats'
+import type { PlayerStats } from './types'
 import { allocateLeaderboardColumns, leaderboardColumns, type LeaderboardColumn } from './leaderboard-layout'
 
 type Layout = ReturnType<typeof allocateLeaderboardColumns>

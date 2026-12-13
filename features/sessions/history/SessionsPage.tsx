@@ -12,13 +12,7 @@ import PaginatedSessions from '@/features/sessions/pagination/PaginatedSessions'
 import { Button } from '@/shared/ui/primitives/button'
 import { getGroup } from '@/features/groups/queries'
 import { getSessionsPage } from '@/features/sessions/queries'
-import {
-  DEFAULT_SESSION_PAGE_SIZE,
-  hasCanonicalSessionPageParams,
-  MAX_SESSION_PAGE_SIZE,
-  normalizeSessionPageParam,
-  sessionPageHref,
-} from '@/features/sessions/pagination/session-pagination'
+import { readSessionPageQuery, sessionPageHref, type SessionPageQuery } from '@/features/sessions/pagination/session-pagination'
 
 const columns = [
   { key: 'date', minWidth: 120, extraWidth: 16 },
@@ -32,20 +26,15 @@ const hideOrder = ['description', 'rate', 'pog']
 
 interface PageProps {
   params: Promise<{ groupId: string }>
-  searchParams: Promise<{ page?: string | string[]; page_size?: string | string[] }>
+  searchParams: Promise<SessionPageQuery>
 }
 
 async function SessionsPage({ params, query }: {
   params: PageProps['params']
-  query: Awaited<PageProps['searchParams']>
+  query: SessionPageQuery
 }) {
   const { groupId } = await params
-  const requestedPage = normalizeSessionPageParam(query.page, 1)
-  const requestedPageSize = normalizeSessionPageParam(
-    query.page_size,
-    DEFAULT_SESSION_PAGE_SIZE,
-    MAX_SESSION_PAGE_SIZE,
-  )
+  const { requestedPage, requestedPageSize, isCanonical } = readSessionPageQuery(query)
   const [group, sessionsPage] = await Promise.all([
     getGroup(groupId),
     getSessionsPage(groupId, requestedPage, requestedPageSize),
@@ -53,12 +42,7 @@ async function SessionsPage({ params, query }: {
   if (!group) notFound()
   const { sessions, page, page_size: pageSize, total, total_pages: totalPages } = sessionsPage
   const sessionsPath = `/groups/${groupId}/sessions`
-  if (!hasCanonicalSessionPageParams(
-    query.page ?? '1',
-    query.page_size ?? String(DEFAULT_SESSION_PAGE_SIZE),
-    page,
-    pageSize,
-  )) {
+  if (!isCanonical(page, pageSize)) {
     redirect(sessionPageHref(sessionsPath, page, pageSize))
   }
 

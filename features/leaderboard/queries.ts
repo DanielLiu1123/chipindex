@@ -1,7 +1,7 @@
 import { db } from '@/shared/db/connection'
 import type { ViewRow } from '@/shared/db/database.types'
-import { rankPlayers, type PlayerStats } from './stats'
-import type { LeaderboardData } from './contracts'
+import { rankPlayers } from './stats'
+import type { LeaderboardData, PlayerStats } from './types'
 import { throwIfQueryError, fetchAllResultRows } from '@/shared/db/read'
 import { exchangeRate } from '@/features/chips/session-rules'
 

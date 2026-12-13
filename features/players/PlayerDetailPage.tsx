@@ -3,34 +3,28 @@ import { PlayerSkeleton } from './PlayerSkeleton'
 import { notFound, redirect } from 'next/navigation'
 import PlayerStatsChart from './PlayerStatsChart'
 import PlayerSessionHistory from './PlayerSessionHistory'
-import { DEFAULT_SESSION_PAGE_SIZE, MAX_SESSION_PAGE_SIZE, normalizeSessionPageParam, hasCanonicalSessionPageParams, sessionPageHref } from '@/features/sessions/pagination/session-pagination'
+import { readSessionPageQuery, sessionPageHref, type SessionPageQuery } from '@/features/sessions/pagination/session-pagination'
 import { getPlayerDetail } from './queries'
 import { computePlayerHistory } from './history'
 
 interface PageProps {
   params: Promise<{ groupId: string; id: string }>
-  searchParams: Promise<{ page?: string | string[]; page_size?: string | string[] }>
+  searchParams: Promise<SessionPageQuery>
 }
 
 async function PlayerDetailPage({ params, query }: {
   params: PageProps['params']
-  query: Awaited<PageProps['searchParams']>
+  query: SessionPageQuery
 }) {
   const { groupId, id } = await params
-  const requestedPage = normalizeSessionPageParam(query.page, 1)
-  const pageSize = normalizeSessionPageParam(query.page_size, DEFAULT_SESSION_PAGE_SIZE, MAX_SESSION_PAGE_SIZE)
+  const { requestedPage, requestedPageSize: pageSize, isCanonical } = readSessionPageQuery(query)
   const player = await getPlayerDetail(groupId, id)
   if (!player) notFound()
   const { history, totalCny, totalChips, wins, pogCount } = computePlayerHistory(player)
   const totalPages = Math.max(1, Math.ceil(history.length / pageSize))
   const page = Math.min(requestedPage, totalPages)
   const historyPath = `/groups/${groupId}/players/${id}`
-  if (!hasCanonicalSessionPageParams(
-    query.page ?? '1',
-    query.page_size ?? String(DEFAULT_SESSION_PAGE_SIZE),
-    page,
-    pageSize,
-  )) {
+  if (!isCanonical(page, pageSize)) {
     redirect(sessionPageHref(historyPath, page, pageSize))
   }
   // Compute cumulative values over the full history before paging the table.

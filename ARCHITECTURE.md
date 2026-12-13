@@ -22,4 +22,4 @@ Use `shared` for infrastructure and generic UI. It cannot depend on features. A 
 
 ## Verification
 
-Run `npm test` for feature tests, cross-feature scenarios in `tests/integration` and the dependency check in `tests/module-boundaries.test.ts`. The check covers local imports, re-exports and literal dynamic imports in production TypeScript. Review the allowed dependencies there before adding a new edge. Run `npx tsc --noEmit` and `npm run build` to verify route types, client/server boundaries and CSS resolution.
+Run `npm test` for feature tests, cross-feature scenarios in `tests/integration` and the dependency check in `tests/module-boundaries.test.ts`. The check covers static imports, type imports, re-exports and literal paths passed to import() or require() in production TypeScript. Review the allowed dependencies there before adding a new edge. Run `npx tsc --noEmit` and `npm run build` to verify route types, client/server boundaries and CSS resolution.

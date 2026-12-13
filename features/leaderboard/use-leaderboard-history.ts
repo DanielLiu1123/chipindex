@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { leaderboardHistory } from './client'
-import type { LeaderboardData } from './contracts'
+import type { LeaderboardData } from './types'
 
 interface Source {
   groupId: string

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { startSession, importSession, updateSession, softDeleteSession } from './session-mutations'
+import { startSession, importSession, updateSession, softDeleteSession } from '@/features/sessions/session-mutations'
 import { settleSession, removeParticipant, cashOutParticipant, undoParticipantCashOut, revokeBuyin } from '@/features/sessions/live/live-session-mutations'
 import { addBatchBuyin, addBatchParticipants, addBuyin, addParticipant } from '@/features/sessions/buy-ins/buy-in-mutations'
 import { createPlayer } from '@/features/groups/group-mutations'

@@ -8,7 +8,7 @@ import type {
   UpdateSessionCommand,
   VersionedCommand,
 } from './contracts'
-import type { PlayerIdCommand } from '@/features/groups/contracts'
+import type { PlayerIdCommand } from '@/features/groups/commands'
 import type { Database, Json, Tables } from '@/shared/db/database.types'
 import { DomainError, type DomainErrorCode } from '@/shared/domain-error'
 

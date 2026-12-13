@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { computeLeaderboardStats, filterLowActivityPlayers } from '@/features/leaderboard/stats'
 import { computePlayerHistory } from '@/features/players/history'
-import type { PlayerStats } from '@/features/leaderboard/stats'
-import type { LeaderboardSessionRow } from '@/features/leaderboard/types'
+import type { LeaderboardSessionRow, PlayerStats } from '@/features/leaderboard/types'
 import type { PlayerDetail, PlayerHistoryEntry } from '@/features/players/types'
 import type { GroupPlayer, Player } from '@/features/groups/types'
 

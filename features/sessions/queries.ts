@@ -2,7 +2,7 @@ import { sessionEventLog } from '@/features/sessions/history/session-event-log'
 import { BUY_IN_UNIT, exchangeRate } from '@/features/chips/session-rules'
 import { db } from '@/shared/db/connection'
 import { buyinSum, netChips } from '@/features/chips/settlement'
-import { MAX_SESSION_PAGE_SIZE } from '@/features/sessions/pagination/session-pagination'
+import { DEFAULT_SESSION_PAGE_SIZE, MAX_SESSION_PAGE_SIZE } from '@/features/sessions/pagination/session-pagination'
 import { groupByPlayer } from './session-results'
 import type {
   SessionStatus,
@@ -50,10 +50,10 @@ async function fetchSessionSlice(
   }))
 }
 
-export async function getSessionsPage(groupId: string, requestedPage = 1, requestedPageSize = 10): Promise<SessionsPage> {
+export async function getSessionsPage(groupId: string, requestedPage = 1, requestedPageSize = DEFAULT_SESSION_PAGE_SIZE): Promise<SessionsPage> {
   const pageSize = Number.isSafeInteger(requestedPageSize) && requestedPageSize > 0
     ? Math.min(requestedPageSize, MAX_SESSION_PAGE_SIZE)
-    : 10
+    : DEFAULT_SESSION_PAGE_SIZE
   const validRequestedPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const [openCount, settledCount] = await Promise.all([
     countSessionsByStatus(groupId, 'OPEN'),

@@ -1,4 +1,4 @@
-import type { PlayerIdCommand, NameCommand } from './contracts'
+import type { PlayerIdCommand, NameCommand } from './commands'
 import type { Group, GroupPlayer, Player } from './types'
 import { request } from '@/shared/http/request'
 

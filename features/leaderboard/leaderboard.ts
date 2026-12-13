@@ -1,10 +1,10 @@
 import type { LeaderboardChartPoint } from './chart'
-import { computeLeaderboardStats, type PlayerStats } from './stats'
+import { computeLeaderboardStats } from './stats'
 import {
   filterLeaderboardSessions,
   type LeaderboardRange,
 } from './leaderboard-range'
-import type { LeaderboardSessionRow } from './types'
+import type { LeaderboardSessionRow, PlayerStats } from './types'
 import type { Player } from '@/features/groups/types'
 import { compareSettledSessionsOldestFirst } from '@/features/sessions/session-order'
 

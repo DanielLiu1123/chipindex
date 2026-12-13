@@ -4,7 +4,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import ChipValue from '@/features/chips/ChipValue'
 import { cn } from '@/shared/utils'
 import { defaultLeaderboardSort, sortLeaderboard, type LeaderboardSort, type LeaderboardSortKey } from './leaderboard'
-import type { PlayerStats } from './stats'
+import type { PlayerStats } from './types'
 import {
   TableHead,
   Table,

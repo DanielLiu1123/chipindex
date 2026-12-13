@@ -12,7 +12,7 @@ import { Table2, ChartNoAxesCombined, Plus } from 'lucide-react'
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import { useLeaderboardHistory } from './use-leaderboard-history'
-import { filterLowActivityPlayers, type PlayerStats } from './stats'
+import { filterLowActivityPlayers } from './stats'
 import dynamic from 'next/dynamic'
 import {
   leaderboardStatsForRange,
@@ -22,7 +22,7 @@ import {
 import LeaderboardDateFilter from './LeaderboardDateFilter'
 import { useSearchParams } from 'next/navigation'
 import { isRelativePeriod, readLeaderboardFilters, updateLeaderboardFilterQuery, type LeaderboardFilters } from './leaderboard-filter-query'
-import type { LeaderboardSessionRow } from './types'
+import type { LeaderboardSessionRow, PlayerStats } from './types'
 import { useBrowserReady } from '@/shared/use-browser-ready'
 import { LeaderboardSkeleton } from './LeaderboardSkeleton'
 

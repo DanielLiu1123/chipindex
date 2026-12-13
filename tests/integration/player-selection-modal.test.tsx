@@ -9,11 +9,11 @@ import {
 } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ComponentProps } from 'react'
-import PlayerSelectionModal from './PlayerSelectionModal'
+import PlayerSelectionModal from '@/features/groups/directory/PlayerSelectionModal'
 import BuyInModal from '@/features/sessions/buy-ins/BuyInModal'
 import { ApiClientError } from '@/shared/http/request'
 import { addBatchBuyIn, addBatchSessionParticipants } from '@/features/sessions/client'
-import type { SelectablePlayer } from './player-selection'
+import type { SelectablePlayer } from '@/features/groups/directory/player-selection'
 vi.mock('@/features/sessions/client', async (original) => ({
   ...(await original<typeof import('@/features/sessions/client')>()),
   addBatchBuyIn: vi.fn(),

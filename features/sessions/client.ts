@@ -7,7 +7,7 @@ import type {
   StartSessionCommand,
   UpdateSessionCommand,
 } from './contracts'
-import type { PlayerIdCommand } from '@/features/groups/contracts'
+import type { PlayerIdCommand } from '@/features/groups/commands'
 import type { LiveSnapshot } from './types'
 import { request } from '@/shared/http/request'
 

@@ -1,4 +1,4 @@
-import type { PasswordCommand } from './contracts'
+import type { PasswordCommand } from './commands'
 import { request } from '@/shared/http/request'
 
 export const login = (password: string) =>

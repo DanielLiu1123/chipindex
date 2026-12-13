@@ -1,4 +1,4 @@
-import type { LeaderboardData } from './contracts'
+import type { LeaderboardData } from './types'
 import { request } from '@/shared/http/request'
 
 export const leaderboardHistory = (groupId: string, signal: AbortSignal) =>

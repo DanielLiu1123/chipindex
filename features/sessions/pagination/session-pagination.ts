@@ -17,26 +17,27 @@ export function getSessionPaginationItems(currentPage: number, totalPages: numbe
   ]
 }
 
-export function normalizeSessionPageParam(
-  value: string | string[] | undefined,
-  fallback: number,
-  maximum = Number.MAX_SAFE_INTEGER,
-): number {
-  const raw = Array.isArray(value) ? value[0] : value
-  const parsed = Number(raw)
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) return fallback
-  return Math.min(parsed, maximum)
+export interface SessionPageQuery {
+  page?: string | string[]
+  page_size?: string | string[]
 }
 
-export function hasCanonicalSessionPageParams(
-  pageParam: string | string[] | undefined,
-  pageSizeParam: string | string[] | undefined,
-  page: number,
-  pageSize: number,
-): boolean {
-  const rawPage = Array.isArray(pageParam) ? pageParam[0] : pageParam
-  const rawPageSize = Array.isArray(pageSizeParam) ? pageSizeParam[0] : pageSizeParam
-  return rawPage === String(page) && rawPageSize === String(pageSize)
+function pageNumber(value: string | undefined, fallback: number) {
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
+export function readSessionPageQuery(query: SessionPageQuery) {
+  const { page = '1', page_size = String(DEFAULT_SESSION_PAGE_SIZE) } = query
+  const rawPage = Array.isArray(page) ? page[0] : page
+  const rawSize = Array.isArray(page_size) ? page_size[0] : page_size
+  return {
+    requestedPage: pageNumber(rawPage, 1),
+    requestedPageSize: Math.min(pageNumber(rawSize, DEFAULT_SESSION_PAGE_SIZE), MAX_SESSION_PAGE_SIZE),
+    // Compare against the actual page after the data source clamps out-of-range requests.
+    isCanonical: (actualPage: number, actualSize: number) =>
+      rawPage === String(actualPage) && rawSize === String(actualSize),
+  }
 }
 
 export function sessionPageHref(basePath: string, page: number, pageSize: number): string {

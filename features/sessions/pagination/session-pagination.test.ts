@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   getSessionPaginationItems,
-  hasCanonicalSessionPageParams,
-  normalizeSessionPageParam,
+  readSessionPageQuery,
   sessionPageHref,
 } from './session-pagination'
 
@@ -71,14 +70,20 @@ describe('session pagination parameters', () => {
       .toBe('/groups/g1/sessions?page=1&page_size=10')
   })
 
-  it('requires both canonical query parameters', () => {
-    expect(hasCanonicalSessionPageParams(undefined, undefined, 1, 10)).toBe(false)
-    expect(hasCanonicalSessionPageParams('1', '10', 1, 10)).toBe(true)
+  it('accepts omitted defaults and compares the first value against the actual page', () => {
+    expect(readSessionPageQuery({}).isCanonical(1, 10)).toBe(true)
+    const query = readSessionPageQuery({ page: ['3', '5'], page_size: '10' })
+    expect(query.requestedPage).toBe(3)
+    expect(query.isCanonical(3, 10)).toBe(true)
+    expect(query.isCanonical(2, 10)).toBe(false)
   })
 
-  it('normalizes invalid and excessive numeric input', () => {
-    expect(normalizeSessionPageParam('invalid', 1)).toBe(1)
-    expect(normalizeSessionPageParam('-2', 10, 100)).toBe(10)
-    expect(normalizeSessionPageParam('500', 10, 100)).toBe(100)
+  it('normalizes invalid and excessive numeric input without losing redirect information', () => {
+    const invalid = readSessionPageQuery({ page: 'invalid', page_size: '-2' })
+    expect(invalid).toMatchObject({ requestedPage: 1, requestedPageSize: 10 })
+    expect(invalid.isCanonical(1, 10)).toBe(false)
+    const excessive = readSessionPageQuery({ page_size: '500' })
+    expect(excessive.requestedPageSize).toBe(100)
+    expect(excessive.isCanonical(1, 100)).toBe(false)
   })
 })
