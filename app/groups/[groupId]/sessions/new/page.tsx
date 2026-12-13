@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
-import NewSessionForm from '@/components/NewSessionForm'
-import { getGroup, getPlayersWithActivity } from '@/lib/queries'
+import NewSessionForm from '@/features/sessions/forms/NewSessionForm'
+import { getGroup, getPlayersWithActivity } from '@/features/groups/queries'
 
 export default async function NewSessionPage({ params }: { params: Promise<{ groupId: string }> }) {
   const { groupId } = await params

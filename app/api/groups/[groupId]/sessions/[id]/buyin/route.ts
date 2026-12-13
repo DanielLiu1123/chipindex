@@ -1,6 +1,7 @@
-import { withAuth } from '@/lib/http'
-import { addBuyin } from '@/lib/buy-in-mutations'
-import { parseBuyInCommand, readCommand } from '@/lib/commands'
+import { withAuth } from '@/features/auth/with-auth'
+import { addBuyin } from '@/features/sessions/buy-ins/buy-in-mutations'
+import { parseBuyInCommand } from '@/features/sessions/commands'
+import { readCommand } from '@/shared/http/input'
 
 export const POST = withAuth(async (req, { params }: { params: Promise<{ groupId: string; id: string }> }) => {
   const { groupId, id } = await params

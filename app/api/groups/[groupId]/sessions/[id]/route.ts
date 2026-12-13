@@ -1,7 +1,8 @@
-import { getOpenSnapshot } from '@/lib/queries'
-import { withAuth } from '@/lib/http'
-import { updateSession, softDeleteSession } from '@/lib/session-mutations'
-import { parseUpdateSessionCommand, readCommand } from '@/lib/commands'
+import { getOpenSnapshot } from '@/features/sessions/queries'
+import { withAuth } from '@/features/auth/with-auth'
+import { updateSession, softDeleteSession } from '@/features/sessions/session-mutations'
+import { parseUpdateSessionCommand } from '@/features/sessions/commands'
+import { readCommand } from '@/shared/http/input'
 
 type Ctx = { params: Promise<{ groupId: string; id: string }> }
 

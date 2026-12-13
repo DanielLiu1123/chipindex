@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 import './globals.css'
-import { ThemeProvider } from '@/components/ThemeProvider'
-import { ThemeToggle } from '@/components/ThemeToggle'
-import { Toaster } from '@/components/ui/sonner'
-import Nav from '@/components/Nav'
-import { isAuthenticated } from '@/lib/auth'
+import { ThemeProvider } from '@/shared/ui/ThemeProvider'
+import { ThemeToggle } from '@/shared/ui/ThemeToggle'
+import { Toaster } from '@/shared/ui/primitives/sonner'
+import Nav from '@/features/navigation/Nav'
+import { isAuthenticated } from '@/features/auth/auth'
 import { Geist } from 'next/font/google'
-import { cn } from '@/lib/utils'
+import { cn } from '@/shared/utils'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 

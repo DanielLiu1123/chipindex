@@ -1,4 +1,4 @@
-import { TableSkeleton } from '@/components/PageSkeleton'
+import { TableSkeleton } from '@/shared/ui/PageSkeleton'
 
 export default function Loading() {
   return <TableSkeleton label="Loading session" columns={3} />

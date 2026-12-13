@@ -1,1 +1,1 @@
-export { LeaderboardSkeleton as default } from '@/components/PageSkeleton'
+export { LeaderboardSkeleton as default } from '@/features/leaderboard/LeaderboardSkeleton'

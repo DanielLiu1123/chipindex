@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
-import EditSessionForm from '@/components/EditSessionForm'
-import { getSessionForEdit, getPlayersWithActivity } from '@/lib/queries'
+import EditSessionForm from '@/features/sessions/forms/EditSessionForm'
+import { getSessionForEdit } from '@/features/sessions/queries'
+import { getPlayersWithActivity } from '@/features/groups/queries'
 
 export default async function EditSessionPage({ params }: { params: Promise<{ groupId: string; id: string }> }) {
   const { groupId, id } = await params

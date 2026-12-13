@@ -1,1 +1,1 @@
-export { SettingsSkeleton as default } from '@/components/PageSkeleton'
+export { SettingsSkeleton as default } from '@/features/groups/SettingsSkeleton'

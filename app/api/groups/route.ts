@@ -1,7 +1,8 @@
-import { withAuth } from '@/lib/http'
-import { getGroups } from '@/lib/queries'
-import { createGroup } from '@/lib/group-mutations'
-import { parseNameCommand, readCommand } from '@/lib/commands'
+import { withAuth } from '@/features/auth/with-auth'
+import { getGroups } from '@/features/groups/queries'
+import { createGroup } from '@/features/groups/group-mutations'
+import { parseNameCommand } from '@/features/groups/commands'
+import { readCommand } from '@/shared/http/input'
 
 export const GET = withAuth(async () => Response.json(await getGroups()))
 

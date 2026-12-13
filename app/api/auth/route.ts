@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
-import { generateToken, AUTH_COOKIE } from '@/lib/auth'
-import { parsePasswordCommand, readCommand } from '@/lib/commands'
-import { withErrorHandling } from '@/lib/http'
+import { generateToken, AUTH_COOKIE } from '@/features/auth/auth'
+import { parsePasswordCommand } from '@/features/auth/commands'
+import { readCommand } from '@/shared/http/input'
+import { withErrorHandling } from '@/shared/http/handler'
 
 export const POST = withErrorHandling(async req => {
   const { password } = await readCommand(req, parsePasswordCommand)

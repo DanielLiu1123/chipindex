@@ -1,8 +1,9 @@
-import { withAuth } from '@/lib/http'
-import { DomainError } from '@/lib/domain-error'
-import { getGroup, getPlayers } from '@/lib/queries'
-import { createPlayer } from '@/lib/group-mutations'
-import { parseNameCommand, readCommand } from '@/lib/commands'
+import { withAuth } from '@/features/auth/with-auth'
+import { DomainError } from '@/shared/domain-error'
+import { getGroup, getPlayers } from '@/features/groups/queries'
+import { createPlayer } from '@/features/groups/group-mutations'
+import { parseNameCommand } from '@/features/groups/commands'
+import { readCommand } from '@/shared/http/input'
 
 type Ctx = { params: Promise<{ groupId: string }> }
 

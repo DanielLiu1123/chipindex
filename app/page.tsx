@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { getGroups } from '@/lib/queries'
+import { getGroups } from '@/features/groups/queries'
 
 export const dynamic = 'force-dynamic'
 

@@ -1,6 +1,7 @@
-import { withAuth } from '@/lib/http'
-import { settleSession } from '@/lib/live-session-mutations'
-import { parseSettleSessionCommand, readCommand } from '@/lib/commands'
+import { withAuth } from '@/features/auth/with-auth'
+import { settleSession } from '@/features/sessions/live/live-session-mutations'
+import { parseSettleSessionCommand } from '@/features/sessions/commands'
+import { readCommand } from '@/shared/http/input'
 
 export const POST = withAuth(async (req, { params }: { params: Promise<{ groupId: string; id: string }> }) => {
   const { groupId, id } = await params
