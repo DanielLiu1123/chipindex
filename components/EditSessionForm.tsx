@@ -50,6 +50,8 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
   initialPlayers: Player[]
 }) {
   const router = useRouter()
+  const [requestId] = useState(() => crypto.randomUUID())
+  const [revision] = useState(session.revision)
   const [date, setDate] = useState(session.date ?? '')
   const [exchangeRate, setExchangeRate] = useState(session.exchange_rate ? String(session.exchange_rate) : '')
   const [description, setDescription] = useState(session.description ?? '')
@@ -120,6 +122,8 @@ function EditSessionEditor({ groupId, sessionId, session, initialPlayers }: {
       }))
 
       await updateSession(groupId, sessionId, {
+        request_id: requestId,
+        expected_revision: revision,
         date,
         exchange_rate: exchangeRate ? Number(exchangeRate) : DEFAULT_EXCHANGE_RATE,
         description: description || null,

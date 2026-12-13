@@ -83,6 +83,23 @@ function exchangeRate(value: unknown): number {
   return rate
 }
 
+function requestId(body: JsonObject) {
+  if (body.request_id === undefined) return {}
+  const id = string(body.request_id, 'request_id')
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+    invalid('request_id must be a UUID v4')
+  return { request_id: id }
+}
+
+function version(body: JsonObject) {
+  return {
+    ...requestId(body),
+    ...(body.expected_revision === undefined ? {} : {
+      expected_revision: integer(body.expected_revision, 'expected_revision', 0),
+    }),
+  }
+}
+
 function sessionMeta(body: JsonObject): SessionMetaCommand {
   return {
     date: date(body.date),
@@ -118,7 +135,7 @@ export function parseGroupPlayerCommand(value: unknown): GroupPlayerCommand {
 
 export function parseCreateSessionCommand(value: unknown): CreateSessionCommand {
   const body = object(value)
-  const meta = sessionMeta(body)
+  const meta = { ...sessionMeta(body), ...requestId(body) }
   if (body.status === 'OPEN') {
     return {
       ...meta,
@@ -174,6 +191,7 @@ export function parseUpdateSessionCommand(value: unknown): UpdateSessionCommand 
     ...(body.participants === undefined ? {} : {
       participants: array(body.participants, 'participants').map(parseEditedParticipant),
     }),
+    ...version(body),
     force: boolean(body.force, 'force'),
   }
 }
@@ -222,6 +240,7 @@ export function parseSettleSessionCommand(value: unknown): SettleSessionCommand 
   const body = object(value)
   return {
     finals: array(body.finals, 'finals').map(parseFinalEntry),
+    ...version(body),
     force: boolean(body.force, 'force'),
   }
 }

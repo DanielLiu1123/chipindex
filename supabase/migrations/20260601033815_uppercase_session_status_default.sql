@@ -1,0 +1,1 @@
+ALTER TABLE public.session ALTER COLUMN status SET DEFAULT 'OPEN';

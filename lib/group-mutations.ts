@@ -49,18 +49,11 @@ export async function deleteGroupPlayer(groupId: string, playerId: string): Prom
 export async function createPlayer(name: string, groupId: string): Promise<{ player: Player; group_player: GroupPlayer }> {
   const trimmed = name?.trim()
   if (!trimmed) throw new DomainError('invalid_input', 'Name required')
-  await requireGroup(groupId)
-  const { data: player, error } = await db.from('player').insert({ name: trimmed }).select().single()
+  const { data, error } = await db.rpc('chipindex_create_player', { g: groupId, player_name: trimmed })
+  if (error?.code === 'CI404') throw new DomainError('not_found', 'Group not found')
   ensure(error)
-  if (!player) throw new Error('Database write returned no data')
-  try {
-    return { player, group_player: await insertGroupPlayer(groupId, player.id) }
-  } catch (cause) {
-    const timestamp = now()
-    const { error: cleanupError } = await db.from('player').update({ deleted_at: timestamp, updated_at: timestamp }).eq('id', player.id)
-    if (cleanupError) throw new AggregateError([cause, cleanupError], 'Player creation and cleanup failed')
-    throw cause
-  }
+  if (!data) throw new Error('Database write returned no data')
+  return data
 }
 
 export async function renamePlayer(groupId: string, id: string, name: string): Promise<Player> {

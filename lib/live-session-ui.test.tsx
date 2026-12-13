@@ -145,12 +145,12 @@ it('keeps settlement values after an unbalanced response and explicitly force-se
     [
       'g1',
       's1',
-      { finals: [{ player_id: 'alice', final_chips: 2100 }], force: false },
+      { request_id: expect.any(String), finals: [{ player_id: 'alice', final_chips: 2100 }], force: false },
     ],
     [
       'g1',
       's1',
-      { finals: [{ player_id: 'alice', final_chips: 2100 }], force: true },
+      { request_id: expect.any(String), finals: [{ player_id: 'alice', final_chips: 2100 }], force: true },
     ],
   ])
   expect(nav.refresh).toHaveBeenCalledOnce()

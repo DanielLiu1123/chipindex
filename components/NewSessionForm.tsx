@@ -24,6 +24,7 @@ interface PlayerRow { playerId: string; buyin: string }
 
 export default function NewSessionForm({ groupId, initialPlayers }: { groupId: string; initialPlayers: Player[] }) {
   const router = useRouter()
+  const [requestId] = useState(() => crypto.randomUUID())
   const [date, setDate] = useState('')
   useEffect(() => { setDate(localDate()) }, [])
   const [exchangeRate, setExchangeRate] = useState(String(DEFAULT_EXCHANGE_RATE))
@@ -54,6 +55,7 @@ export default function NewSessionForm({ groupId, initialPlayers }: { groupId: s
         initial_buyin: Number(row.buyin),
       }))
       const session = await startSession(groupId, {
+        request_id: requestId,
         status: 'OPEN',
         date,
         exchange_rate: exchangeRate ? Number(exchangeRate) : DEFAULT_EXCHANGE_RATE,

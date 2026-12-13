@@ -30,6 +30,7 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
   const snapshot = latest?.base === initial ? latest.data : undefined
   const session = snapshot?.session ?? initial
   const router = useRouter()
+  const [settlementId] = useState(() => crypto.randomUUID())
   const [panel, setPanel] = useState<Panel>({ kind: 'none' })
   const [finals, setFinals] = useState<Record<string, string>>({})
   const [pending, setPending] = useState(false)
@@ -111,7 +112,7 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
     const entries = activeFinalEntries(session.participants, finals)
     setPanel({ ...panel, difference: null })
     return run(
-      () => settleSession(groupId, session.id, { finals: entries, force }),
+      () => settleSession(groupId, session.id, { finals: entries, force, request_id: settlementId, expected_revision: session.revision }),
       () => {
         setPanel({ kind: 'none' })
         router.push(`/groups/${groupId}/sessions/${session.id}`)
@@ -143,7 +144,7 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
     openRate: () => open({ kind: 'rate' }),
     confirmRate: (exchangeRate: number) => {
       if (panel.kind !== 'rate') return
-      return run(() => updateSession(groupId, session.id, { exchange_rate: exchangeRate }), finish)
+      return run(() => updateSession(groupId, session.id, { exchange_rate: exchangeRate, expected_revision: session.revision }), finish)
     },
     openBuyIn: () => open({ kind: 'buy-in' }),
     openAddPlayers: () => open({ kind: 'add-players' }),

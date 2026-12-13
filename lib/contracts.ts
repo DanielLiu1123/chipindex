@@ -19,6 +19,7 @@ export interface GroupPlayerCommand {
 }
 
 export interface SessionMetaCommand {
+  request_id?: string
   date: string
   exchange_rate: number
   description: string | null
@@ -52,7 +53,12 @@ export interface EditedParticipant {
   buy_ins: Array<{ id?: string; amount: number; created_at?: string }>
 }
 
-export interface UpdateSessionCommand {
+interface VersionedCommand {
+  request_id?: string
+  expected_revision?: number
+}
+
+export interface UpdateSessionCommand extends VersionedCommand {
   exchange_rate: number
   date?: string
   description?: string | null
@@ -85,7 +91,7 @@ export interface FinalEntry {
   final_chips: number
 }
 
-export interface SettleSessionCommand {
+export interface SettleSessionCommand extends VersionedCommand {
   finals: FinalEntry[]
   force: boolean
 }

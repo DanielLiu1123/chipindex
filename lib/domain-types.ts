@@ -50,6 +50,7 @@ export interface PlayerHistorySession {
 }
 
 export interface LiveSessionData {
+  revision?: number
   id: string
   date: string
   description: string | null
@@ -77,6 +78,7 @@ export interface LiveBuyIn {
 }
 
 export interface SessionForEdit {
+  revision?: number
   date: string
   exchange_rate: number
   description: string | null
