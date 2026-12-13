@@ -2,11 +2,11 @@ import type { BatchBuyInCommand } from './contracts'
 import { sessionCommand } from './session-command'
 
 export function addBatchBuyin(groupId: string, id: string, command: BatchBuyInCommand) {
-  return sessionCommand<{ count: number }>(groupId, id, 'buy', command)
+  return sessionCommand(groupId, id, 'buy', command)
 }
 
 export function addBatchParticipants(groupId: string, id: string, command: BatchBuyInCommand) {
-  return sessionCommand<{ count: number }>(groupId, id, 'join', command)
+  return sessionCommand(groupId, id, 'join', command)
 }
 
 export function addParticipant(groupId: string, id: string, player_id: string) {

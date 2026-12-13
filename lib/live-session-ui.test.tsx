@@ -125,6 +125,7 @@ it('keeps settlement values after an unbalanced response and explicitly force-se
     .mockRejectedValueOnce(
       new ApiClientError(422, { code: 'unbalanced', diff: 100 }),
     )
+    .mockRejectedValueOnce(new Error('Response lost'))
     .mockResolvedValueOnce({ id: 's1', diff: 100 })
   mount()
   click('SETTLE')
@@ -138,10 +139,14 @@ it('keeps settlement values after an unbalanced response and explicitly force-se
   ).toBe('2100')
   expect(nav.push).not.toHaveBeenCalled()
   click('FORCE SETTLE →')
+  await screen.findByText('Response lost')
+  click('FORCE SETTLE →')
   await waitFor(() =>
     expect(nav.push).toHaveBeenCalledWith('/groups/g1/sessions/s1'),
   )
-  expect(vi.mocked(settleSession).mock.calls).toEqual([
+  const calls = vi.mocked(settleSession).mock.calls
+  expect(calls[2]).toEqual(calls[1])
+  expect(calls.slice(0, 2)).toEqual([
     [
       'g1',
       's1',
@@ -219,7 +224,9 @@ it('edits the rate, preserves failed drafts, and refreshes after a single succes
   await act(async () => finish())
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(nav.refresh).toHaveBeenCalledOnce()
-  expect(updateSession).toHaveBeenLastCalledWith('g1', 's1', { exchange_rate: 20.5 })
+  const calls = vi.mocked(updateSession).mock.calls
+  expect(calls[1]).toEqual(calls[0])
+  expect(calls[1][2]).toMatchObject({ exchange_rate: 20.5, request_id: expect.any(String) })
   view.rerender(<LiveSession groupId="g1" session={{ ...session, exchange_rate: 20.5 }} allPlayers={[]} />)
   expect(screen.getByText('20.5 chips = 1 CNY')).toBeTruthy()
   click('20.5 chips = 1 CNY')
@@ -228,7 +235,9 @@ it('edits the rate, preserves failed drafts, and refreshes after a single succes
   click('CANCEL')
   click('20.5 chips = 1 CNY')
   expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('20.5')
-  expect(updateSession).toHaveBeenCalledTimes(2)
+  click('SAVE')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls[2][2].request_id).not.toBe(calls[1][2].request_id)
 })
 
 it('hides the cashed-out summary while retaining participant results and expanded details', () => {

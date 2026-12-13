@@ -21,6 +21,6 @@ export async function revokeBuyin(groupId: string, id: string, buyinId: string) 
 export async function settleSession(groupId: string, id: string, command: SettleSessionCommand) {
   const { request_id, expected_revision, finals, force } = command
   requireUniquePlayerIds(finals.map(entry => entry.player_id))
-  return sessionCommand<{ id: string; diff: number }>(groupId, id, 'settle',
+  return sessionCommand(groupId, id, 'settle',
     { finals, force }, { request_id, expected_revision })
 }

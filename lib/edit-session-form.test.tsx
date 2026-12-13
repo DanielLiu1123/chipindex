@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import EditSessionForm from '../components/EditSessionForm'
-import { updateSession } from './client'
+import { ApiClientError, updateSession } from './client'
 import type { Player, SessionForEdit } from './domain-types'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
@@ -76,4 +76,23 @@ it('keeps the surviving buy-in input mounted when an earlier entry is removed', 
   fireEvent.click(screen.getByRole('button', { name: 'remove buy-in 1 for Alice' }))
   expect(screen.getByLabelText('buy-in time for Alice')).toBe(survivingInput)
   expect((survivingInput as HTMLInputElement).value).toBe('2026-11-08 21:15:32')
+})
+
+it('retains the force-save command after a lost response until chip inputs change', async () => {
+  const update = vi.mocked(updateSession)
+  update.mockRejectedValueOnce(new ApiClientError(422, { code: 'unbalanced', diff: 1 }))
+    .mockRejectedValueOnce(new Error('Response lost'))
+    .mockRejectedValueOnce(new Error('Retry failed'))
+  mount()
+  const chips = screen.getByLabelText('final chips for Alice')
+  fireEvent.change(chips, { target: { value: '2001' } })
+  fireEvent.click(screen.getByText('SAVE CHANGES'))
+  fireEvent.click(await screen.findByText('FORCE SAVE →'))
+  await screen.findByText('Response lost')
+  fireEvent.click(screen.getByText('FORCE SAVE →'))
+  await screen.findByText('Retry failed')
+  expect(update.mock.calls[2]).toEqual(update.mock.calls[1])
+  expect(update.mock.calls[2][2]).toMatchObject({ force: true, request_id: expect.any(String) })
+  fireEvent.change(chips, { target: { value: '2000' } })
+  expect(screen.queryByText('FORCE SAVE →')).toBeNull()
 })

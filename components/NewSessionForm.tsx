@@ -1,5 +1,6 @@
 'use client'
 
+import { newRequestId } from '@/lib/request-id'
 import DeleteIconButton from '@/components/DeleteIconButton'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -24,7 +25,7 @@ interface PlayerRow { playerId: string; buyin: string }
 
 export default function NewSessionForm({ groupId, initialPlayers }: { groupId: string; initialPlayers: Player[] }) {
   const router = useRouter()
-  const [requestId] = useState(() => crypto.randomUUID())
+  const [requestId] = useState(newRequestId)
   const [date, setDate] = useState('')
   useEffect(() => { setDate(localDate()) }, [])
   const [exchangeRate, setExchangeRate] = useState(String(DEFAULT_EXCHANGE_RATE))

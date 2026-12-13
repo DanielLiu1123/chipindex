@@ -181,7 +181,10 @@ it('requires settlement for participant edits and guards metadata by group and r
   const s = await open()
   await expect(updateSession(group, s, { exchange_rate: 20, participants: [] })).rejects.toMatchObject({ code: 'conflict' })
   await expect(updateSession(uuid(), s, { exchange_rate: 20 })).rejects.toMatchObject({ code: 'not_found' })
-  await updateSession(group, s, { exchange_rate: 20, expected_revision: 0 })
+  const rate = { exchange_rate: 20, expected_revision: 0, request_id: uuid() }
+  const saved = await updateSession(group, s, rate)
+  expect(await updateSession(group, s, rate)).toEqual(saved)
+  expect(await revision()).toBe(1)
   await expect(updateSession(group, s, { exchange_rate: 10, expected_revision: 0 })).rejects.toMatchObject({ code: 'conflict' })
   await softDeleteSession(group, s)
   await expect(updateSession(group, s, { exchange_rate: 10 })).rejects.toMatchObject({ code: 'not_found' })
@@ -197,11 +200,23 @@ it('preserves event identity, rejects foreign or repeated IDs and soft deletes o
       buy_ins: [...ids.map(id => ({ id, amount: 50 })), { amount: 100 - ids.length * 50 }] }],
   })
   await expect(save([uuid()])).rejects.toMatchObject({ code: 'conflict' })
-  await expect(save([old.id, old.id])).rejects.toMatchObject({ code: 'conflict' })
+  await expect(save([old.id, old.id.toUpperCase()])).rejects.toMatchObject({ code: 'invalid_input' })
   await save([old.id])
   expect((await pg.query('select id,created_at::text from buy_in where amount=50 and id=$1', [old.id])).rows).toEqual([old])
   expect(await active('session_participant')).toHaveLength(1)
   await save([])
   await expect(save([old.id])).rejects.toMatchObject({ code: 'conflict' })
   expect(await active('buy_in')).toHaveLength(1)
+})
+
+it('reports surplus chips and replays a forced settlement without another revision', async () => {
+  const s = await open()
+  const command = { request_id: uuid(), expected_revision: 0, finals: [{ player_id: a, final_chips: 101 }], force: false }
+  await expect(settleSession(group, s, command)).rejects.toMatchObject({
+    code: 'unbalanced', details: { diff: 1, total_buyin: 100, total_final: 101 },
+  })
+  const forced = { ...command, force: true }
+  expect(await settleSession(group, s, forced)).toEqual({ id: s, diff: 1 })
+  expect(await settleSession(group, s, forced)).toEqual({ id: s, diff: 1 })
+  expect(await rows('select revision from session')).toEqual([{ revision: 1 }])
 })

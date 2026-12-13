@@ -1,5 +1,6 @@
 'use client'
 
+import { newRequestId } from '@/lib/request-id'
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -18,9 +19,10 @@ import type { LiveParticipant, LiveSessionData, LiveSnapshot } from './domain-ty
 import type { BatchBuyInCommand } from './contracts'
 
 type Panel =
-  | { kind: 'none' | 'buy-in' | 'add-players' | 'rate' }
+  | { kind: 'none' | 'buy-in' | 'add-players' }
+  | { kind: 'rate'; requestId: string; revision?: number }
   | { kind: 'remove' | 'cash-out'; participant: LiveParticipant }
-  | { kind: 'settle'; difference: number | null }
+  | { kind: 'settle'; difference: number | null; revision?: number }
 
 // One owner for session commands, their pending lifetime and refresh behavior.
 // Buy-in request IDs/retries remain owned by usePlayerAction inside its dialog.
@@ -30,7 +32,7 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
   const snapshot = latest?.base === initial ? latest.data : undefined
   const session = snapshot?.session ?? initial
   const router = useRouter()
-  const [settlementId] = useState(() => crypto.randomUUID())
+  const [settlementId] = useState(newRequestId)
   const [panel, setPanel] = useState<Panel>({ kind: 'none' })
   const [finals, setFinals] = useState<Record<string, string>>({})
   const [pending, setPending] = useState(false)
@@ -110,9 +112,10 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
   function confirmSettlement(force: boolean) {
     if (panel.kind !== 'settle') return
     const entries = activeFinalEntries(session.participants, finals)
-    setPanel({ ...panel, difference: null })
     return run(
-      () => settleSession(groupId, session.id, { finals: entries, force, request_id: settlementId, expected_revision: session.revision }),
+      () => settleSession(groupId, session.id, {
+        finals: entries, force, request_id: settlementId, expected_revision: panel.revision,
+      }),
       () => {
         setPanel({ kind: 'none' })
         router.push(`/groups/${groupId}/sessions/${session.id}`)
@@ -141,10 +144,12 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
     error,
     receipt,
     close,
-    openRate: () => open({ kind: 'rate' }),
+    openRate: () => open({ kind: 'rate', requestId: newRequestId(), revision: session.revision }),
     confirmRate: (exchangeRate: number) => {
       if (panel.kind !== 'rate') return
-      return run(() => updateSession(groupId, session.id, { exchange_rate: exchangeRate, expected_revision: session.revision }), finish)
+      return run(() => updateSession(groupId, session.id, {
+        exchange_rate: exchangeRate, request_id: panel.requestId, expected_revision: panel.revision,
+      }), finish)
     },
     openBuyIn: () => open({ kind: 'buy-in' }),
     openAddPlayers: () => open({ kind: 'add-players' }),
@@ -152,11 +157,11 @@ export function useLiveSession(groupId: string, initial: LiveSessionData) {
       open({ kind: 'cash-out', participant }),
     openRemove: (participant: LiveParticipant) =>
       open({ kind: 'remove', participant }),
-    openSettlement: () => open({ kind: 'settle', difference: null }),
+    openSettlement: () => open({ kind: 'settle', difference: null, revision: session.revision }),
     changeFinal: (playerId: string, value: string) => {
       if (busy.current || refreshing || panel.kind !== 'settle') return
       setFinals((current) => ({ ...current, [playerId]: value }))
-      setPanel({ kind: 'settle', difference: null })
+      setPanel({ ...panel, difference: null })
     },
     confirmCashOut,
     confirmRemove,

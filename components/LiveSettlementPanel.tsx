@@ -61,7 +61,7 @@ export default function LiveSettlementPanel({ participants, finals, pending, set
       <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" type="button" onClick={onCancel} disabled={pending}
           className="h-11 w-full text-xs">CANCEL</Button>
-        <Button variant="default" type="button" onClick={() => onSubmit(false)} disabled={pending || !allFinalsFilled}
+        <Button variant="default" type="button" onClick={() => onSubmit(false)} disabled={pending || !allFinalsFilled || !!settleError}
           className="h-11 w-full text-xs">
           {pending ? 'SETTLING...' : 'CONFIRM'}
         </Button>

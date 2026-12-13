@@ -38,7 +38,7 @@ function number(value: unknown, field: string): number {
 
 function integer(value: unknown, field: string, minimum?: number): number {
   const parsed = number(value, field)
-  if (!Number.isInteger(parsed) || (minimum !== undefined && parsed < minimum)) {
+  if (!Number.isSafeInteger(parsed) || (minimum !== undefined && parsed < minimum)) {
     invalid(`${field} must be an integer${minimum !== undefined ? ` >= ${minimum}` : ''}`)
   }
   return parsed
@@ -83,10 +83,12 @@ function exchangeRate(value: unknown): number {
   return rate
 }
 
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
 function requestId(body: JsonObject) {
   if (body.request_id === undefined) return {}
   const id = string(body.request_id, 'request_id')
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+  if (!UUID_V4.test(id))
     invalid('request_id must be a UUID v4')
   return { request_id: id }
 }
@@ -209,7 +211,7 @@ export function parseBatchBuyInCommand(value: unknown): BatchBuyInCommand {
   const entries = array(body.entries, 'entries').map((value, index) => {
     const entry = object(value, `entries[${index}]`)
     const id = string(entry.id, `entries[${index}].id`)
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) invalid('id must be a UUID v4')
+    if (!UUID_V4.test(id)) invalid('id must be a UUID v4')
     return { id: id.toLowerCase(), player_id: string(entry.player_id, `entries[${index}].player_id`) }
   })
   if (entries.length === 0 || entries.length > MAX_BATCH_PLAYERS) invalid(`Select between 1 and ${MAX_BATCH_PLAYERS} participants`)

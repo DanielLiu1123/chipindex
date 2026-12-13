@@ -53,7 +53,7 @@ export interface EditedParticipant {
   buy_ins: Array<{ id?: string; amount: number; created_at?: string }>
 }
 
-interface VersionedCommand {
+export interface VersionedCommand {
   request_id?: string
   expected_revision?: number
 }
