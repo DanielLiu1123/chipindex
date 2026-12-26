@@ -51,7 +51,7 @@ export default function PlayerSelectionModal({
   const locked = creating || submission.locked
   const addingPlayers = picker === 'available'
   const amountId = `${id}-amount`
-  const presets = action.kind === 'players' ? [] : [1, 2, 3, 4]
+  const presets = action.kind === 'players' ? [] : [1, 2, 3, 5]
     .map(multiplier => action.unit * multiplier)
     .filter(preset => parseBuyInAmount(String(preset)) !== null)
   const search = query.trim().toLowerCase()
