@@ -490,10 +490,11 @@ it('offers the fourth buy-in preset and omits presets beyond the amount limit', 
     action: { kind: 'draft' as const, unit: 2000, submit: vi.fn() },
   }
   const view = render(<PlayerSelectionModal {...props} />)
-  fireEvent.click(button('8,000'))
-  expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('8000')
+  expect(screen.queryByRole('button', { name: '8,000' })).toBeNull()
+  fireEvent.click(button('10,000'))
+  expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('10000')
 
   view.rerender(<PlayerSelectionModal {...props} action={{ ...props.action, unit: 600_000_000 }} />)
   expect(button('1,800,000,000')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: '2,400,000,000' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '3,000,000,000' })).toBeNull()
 })
